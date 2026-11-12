@@ -4,13 +4,13 @@ import { QuestionMarkCircledIcon } from "@radix-ui/react-icons";
 
 import { getCities } from "@/app/_actions/getCities";
 import { getCity } from "@/app/_actions/getCity";
-import { City, DbUser } from "@/app/_db/schema";
+import { City, ClientUser } from "@/app/_db/schema";
 import { getRedirect } from "@/app/_db/Place";
 import { getUsers } from "@/app/_db/User";
 import { cityGeo, GeoPlace, nearby, NEARBY_KM } from "@/app/_lib/nearby";
 import { getClientUser } from "@/app/_db/User.client";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
-import { GroupToggle, GroupToggleItem } from "@/components/GroupToggle";
+import { InterestsSwitch } from "@/components/Interests";
 import { MAP_PREVIEW_CITY_ATTR } from "@/app/_lib/mapView";
 import { Socials } from "@/components/Socials";
 import { Tag } from "@/components/Tags";
@@ -61,6 +61,9 @@ export default async function CityPage({
       ? { [MAP_PREVIEW_CITY_ATTR]: `${geo.lat},${geo.lon}` }
       : {};
 
+  const users = (await getUsers(selectedCity.id)).map(getClientUser);
+  const withInterests = users.filter((u) => u.tags?.length).length;
+
   return (
     <div {...previewCity}>
       <p className="text-3xl">{getFlagEmoji(selectedCity.countryCode)}</p>
@@ -110,9 +113,15 @@ export default async function CityPage({
             </ul>
           </>
         )}
-        <GroupToggle>
-          <UserTable city={selectedCity} />
-        </GroupToggle>
+        {withInterests > 0 ? (
+          <div className="mt-2 flex items-center justify-between gap-4">
+            <p className="text-sm text-gray-600">
+              {withInterests} of {users.length} with interests
+            </p>
+            <InterestsSwitch />
+          </div>
+        ) : null}
+        <UserTable users={users} />
       </section>
       <NearbySection city={selectedCity} />
     </div>
@@ -182,19 +191,17 @@ async function NearbySection({ city }: { city: City }) {
   );
 }
 
-async function UserTable({ city }: { city: City }) {
-  const users: DbUser[] = await getUsers(city.id);
-
+function UserTable({ users }: { users: ClientUser[] }) {
   return (
-    <div className="grid grid-cols-[max-content,1fr] gap-x-12 gap-y-1">
-      {users.map((user) => {
-        const clientUser = getClientUser(user);
+    <div className="mt-3 grid grid-cols-[max-content,1fr] gap-x-12 gap-y-1">
+      <div className="col-span-full h-px bg-gray-300"></div>
+      {users.map((clientUser) => {
         const isClientUserRegisterToAtHn =
           clientUser.socials?.find((s) => s.name === "at.hn") !== undefined;
 
         return (
           <Fragment key={clientUser.username}>
-            <p>
+            <p data-user-row>
               <ExternalLink
                 href={
                   isClientUserRegisterToAtHn
@@ -213,14 +220,13 @@ async function UserTable({ city }: { city: City }) {
                 />
               ) : null}
             </div>
-            {clientUser.tags ? (
-              <GroupToggleItem>
-                <div className="col-span-full my-1 flex flex-wrap gap-1 text-sm text-gray-400">
-                  {clientUser.tags.map((tag) => (
-                    <Tag key={tag}>{tag}</Tag>
-                  ))}
-                </div>
-              </GroupToggleItem>
+            {clientUser.tags?.length ? (
+              // Shown by the Interests switch (app/globals.css).
+              <div className="user-tags col-span-full my-1 flex-wrap gap-1 text-sm">
+                {clientUser.tags.map((tag) => (
+                  <Tag key={tag}>{tag}</Tag>
+                ))}
+              </div>
             ) : null}
             <div className="col-span-full h-px bg-gray-300"></div>
           </Fragment>

@@ -5,6 +5,7 @@ import { preconnect } from "react-dom";
 
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import Header from "@/components/Header";
+import { InterestsProvider } from "@/components/Interests";
 import MapComponent from "@/components/MapComponent";
 import { PendingCity, PendingCityProvider } from "@/components/PendingCity";
 
@@ -56,7 +57,9 @@ export default function RootLayout({
         <main className="grid overflow-x-clip md:h-dvh md:grid-cols-[max-content,1fr] md:overflow-hidden">
           <PendingCityProvider>
             <div className="flex flex-col gap-8 p-5 md:w-[512px] md:overflow-x-hidden md:overflow-y-scroll">
-              <PendingCity header={<Header />}>{children}</PendingCity>
+              <InterestsProvider>
+                <PendingCity header={<Header />}>{children}</PendingCity>
+              </InterestsProvider>
             </div>
             <MapComponent />
           </PendingCityProvider>

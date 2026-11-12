@@ -102,3 +102,12 @@
     position: relative;
   }
 }
+
+/* Users' interest tags: in every city page's HTML, shown while the Interests
+   switch is on (components/Interests.tsx). */
+.user-tags {
+  display: none;
+}
+[data-interests="on"] .user-tags {
+  display: flex;
+}
