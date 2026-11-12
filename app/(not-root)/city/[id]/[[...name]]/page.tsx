@@ -9,6 +9,7 @@ import { getRedirect } from "@/app/_db/Place";
 import { getUsers } from "@/app/_db/User";
 import { cityGeo, GeoPlace, nearby, NEARBY_KM } from "@/app/_lib/nearby";
 import { getClientUser } from "@/app/_db/User.client";
+import { cityPath, citySlug } from "@/app/_lib/cityPath";
 import { GroupToggle, GroupToggleItem } from "@/components/GroupToggle";
 import { MAP_PREVIEW_CITY_ATTR } from "@/app/_lib/mapView";
 import { Socials } from "@/components/Socials";
@@ -24,26 +25,32 @@ import {
 export async function generateStaticParams() {
   const cities: City[] = await getCities();
 
+  // Only the URL the site links to (lib/cityPath.ts); the other forms are
+  // redirects, rendered on their first visit.
   return cities.map((city) => ({
-    id: [city.id],
+    id: city.id,
+    name: citySlug(city.name) ? [citySlug(city.name)] : [],
   }));
 }
 
 export default async function CityPage({
   params,
 }: {
-  params: Promise<{ id: string[] }>;
+  params: Promise<{ id: string; name?: string[] }>;
 }) {
-  const { id } = await params;
-  if (id[0] === undefined) return notFound();
-
-  const selectedCityId = decodeURIComponent(id[0]);
-  const selectedCity = await getCity(selectedCityId);
+  const { id, name } = await params;
+  const selectedCity = await getCity(decode(id));
   if (selectedCity === undefined) {
-    // Merged or re-keyed page: old links (pasted in HN profiles) keep working.
-    const to = await getRedirect(selectedCityId);
-    if (to) permanentRedirect(`/city/${[encodeURIComponent(to), ...id.slice(1)].join("/")}`);
+    // Merged or re-keyed page: old links (pasted in HN profiles) keep
+    // working, in one hop to the page's own URL.
+    const to = await getRedirect(decode(id));
+    const target = to === undefined ? undefined : await getCity(to);
+    if (target) permanentRedirect(cityPath(target));
     return notFound();
+  }
+  // A bare id, or an old or misspelled name.
+  if ((name ?? []).map(decode).join("/") !== citySlug(selectedCity.name)) {
+    permanentRedirect(cityPath(selectedCity));
   }
 
   // Read by the map preview (components/MapPreview.tsx) so it opens on this
@@ -116,7 +123,7 @@ async function NearbySection({ city }: { city: City }) {
   if (near.length === 0 && region.length === 0) return null;
 
   const label = (p: GeoPlace) => (
-    <Link href={`/city/${encodeURIComponent(p.id)}`} className="underline">
+    <Link href={cityPath({ id: p.id, name: p.name })} className="underline">
       {p.name || "Unnamed place"}
     </Link>
   );
@@ -213,6 +220,15 @@ async function UserTable({ city }: { city: City }) {
       })}
     </div>
   );
+}
+
+// Params can arrive percent-encoded (é as %C3%A9).
+function decode(s: string) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
 }
 
 function getFlagEmoji(countryCode?: string) {

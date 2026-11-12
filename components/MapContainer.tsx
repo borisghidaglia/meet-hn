@@ -27,6 +27,7 @@ import { cityGeo } from "@/app/_lib/nearby";
 import iconSrc from "@/public/logo.svg";
 
 import { MapCity } from "@/app/_lib/mapCity";
+import { cityPath } from "@/app/_lib/cityPath";
 
 const maxMarkerSize = 40;
 export default function MapContainer({
@@ -39,8 +40,8 @@ export default function MapContainer({
   const mapRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<LeafletMapClass | undefined>(undefined);
   const router = useRouter();
-  const { id } = useParams();
-  const selectedCityId = id?.[0] ? decodeURIComponent(id?.[0]) : undefined;
+  const { id } = useParams<{ id?: string }>();
+  const selectedCityId = id ? decodeURIComponent(id) : undefined;
   const selectedCity = cities.find((city) => city.id === selectedCityId);
 
   useEffect(() => {
@@ -104,11 +105,6 @@ export default function MapContainer({
     if (!selectedCityCoords) return;
 
     mapContainerRef.current?.setView(selectedCityCoords, CITY_ZOOM);
-    window.history.replaceState(
-      null,
-      "",
-      `/city/${selectedCity.id}/${selectedCity.name.split(" ").join("-")}`,
-    );
   }, [selectedCity]);
 
   useEffect(() => {
@@ -143,9 +139,7 @@ export default function MapContainer({
           }`,
         )
         .openTooltip();
-      cityMarker.on("click", () =>
-        router.push(`/city/${city.id}/${city.name.split(" ").join("-")}`),
-      );
+      cityMarker.on("click", () => router.push(cityPath(city)));
       cityMarker.addTo(mapContainerRef.current);
       markers.push(Object.assign(cityMarker, { hackers: city.hackers }));
     }

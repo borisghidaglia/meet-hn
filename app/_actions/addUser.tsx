@@ -16,6 +16,7 @@ import { logSuspect, rekeyPage, writeRedirect } from "@/app/_db/Place";
 import { CityWithoutMetadata, FormCity, UserWithoutMetadata } from "@/app/_db/schema";
 import { planSignUp, SignUpPlan } from "@/app/_db/signUpPlan";
 import { getUser, saveUser } from "@/app/_db/User";
+import { cityPath } from "@/app/_lib/cityPath";
 import { landsOn } from "@/app/_lib/resolvePlace";
 import { notifySuspects, notifyUserAddition } from "@/app/_lib/telegram";
 import { ExternalLink } from "@/components/ui/ExternalLink";
@@ -140,7 +141,7 @@ export const addUser = async (
     await notifyUserAddition(user, city);
   } catch {}
 
-  redirect(`/city/${encodeURIComponent(city.id)}`);
+  redirect(cityPath(city));
 };
 
 // Writes that make the pick land on its page, before the user is saved.

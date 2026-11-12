@@ -9,6 +9,7 @@ import { getCity } from "@/app/_actions/getCity";
 import { getUser } from "@/app/_actions/getUser";
 import { resolvePick } from "@/app/_actions/resolvePick";
 import { DbUser, FormCity } from "@/app/_db/schema";
+import { cityPath } from "@/app/_lib/cityPath";
 import { cn, debounce } from "@/app/_lib/utils";
 import { CitySelector } from "@/components/CitySelector";
 import { CopyToClipboardBtn } from "@/components/CopyToClipboardBtn";
@@ -183,7 +184,7 @@ function SignUpFormClient() {
     : false;
   const content = [
     city?.id
-      ? `meet.hn/city/${city.id}/${city.name.split(" ").join("-")}`
+      ? `meet.hn${decodeURI(cityPath(city))}`
       : undefined,
     areSomeSocialsSelected || selectedTags.length > 0 ? "" : undefined,
     areSomeSocialsSelected ? "Socials:" : undefined,

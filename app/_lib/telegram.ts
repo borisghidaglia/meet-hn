@@ -2,6 +2,7 @@ import "server-only";
 
 import { CityWithoutMetadata, UserWithoutMetadata } from "@/app/_db/schema";
 import { getClientUser } from "@/app/_db/User.client";
+import { cityPath } from "@/app/_lib/cityPath";
 
 export async function sendMessage(chatId: string, message: string) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -37,7 +38,8 @@ export async function notifyUserAddition(
 
   const message = [
     `User: [${user.username}](https://news.ycombinator.com/user?id=${user.username})`,
-    `City: [${city.name}, ${city.country}](https://meet.hn/city/${city.id})`,
+    // In a MarkdownV2 link target, ")" and "\\" are escaped.
+    `City: [${city.name}, ${city.country}](https://meet.hn${cityPath(city).replace(/[)\\]/g, "\\$&")})`,
     userClient.socials ? "Socials:" : undefined,
     ...Object.values(userClient.socials ?? {})
       .map((s) => (s.url !== undefined ? `- ${s.url}` : `- ${s.value}`))
