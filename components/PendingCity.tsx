@@ -8,7 +8,6 @@ import {
   useCallback,
   useEffect,
   useOptimistic,
-  useRef,
   useState,
 } from "react";
 
@@ -72,14 +71,10 @@ export function PendingCity({
   children: React.ReactNode;
 }) {
   const pending = use(PendingContext);
-  // The placeholder on screen: since when, for which city, and the height of
-  // the page it stands in for.
-  const [shown, setShown] = useState<{
-    at: number;
-    city: MapCity;
-    height: number;
-  } | null>(null);
-  const pageRef = useRef<HTMLDivElement>(null);
+  // The placeholder on screen: since when, and for which city.
+  const [shown, setShown] = useState<{ at: number; city: MapCity } | null>(
+    null,
+  );
 
   // A newer click while it is shown: show that city.
   if (pending && shown && shown.city !== pending)
@@ -88,19 +83,10 @@ export function PendingCity({
   useEffect(() => {
     if (pending) {
       if (shown) return;
-      const timer = setTimeout(() => {
-        // On phones the map sits below the column: keep the column's height,
-        // so the map doesn't jump under the finger, then once more when the
-        // page arrives.
-        const column = pageRef.current?.parentElement;
-        const style = column && getComputedStyle(column);
-        const height = style
-          ? column.scrollHeight -
-            parseFloat(style.paddingTop) -
-            parseFloat(style.paddingBottom)
-          : 0;
-        setShown({ at: performance.now(), city: pending, height });
-      }, SHOW_DELAY_MS);
+      const timer = setTimeout(
+        () => setShown({ at: performance.now(), city: pending }),
+        SHOW_DELAY_MS,
+      );
       return () => clearTimeout(timer);
     }
     if (!shown) return;
@@ -115,19 +101,15 @@ export function PendingCity({
   return (
     <>
       {city ? (
-        <div
-          className="flex flex-col gap-8 max-md:min-h-[var(--page-height)]"
-          style={
-            { "--page-height": `${shown.height}px` } as React.CSSProperties
-          }
-        >
+        <div className="flex flex-col gap-8">
           {header}
           <div aria-busy="true">
             {/* The flag's line on the city page. */}
             <p className="text-3xl" aria-hidden>
               &nbsp;
             </p>
-            <p>
+            {/* Where the city page's bar puts it. */}
+            <p className="py-2">
               <span className="mr-2 text-xl font-semibold">{city.hackers}</span>
               {city.hackers > 1 ? "hackers" : "hacker"} in {city.name}
             </p>
@@ -143,9 +125,7 @@ export function PendingCity({
         </div>
       ) : null}
       {/* Kept mounted while hidden; `contents` keeps the column's flex gap. */}
-      <div ref={pageRef} style={{ display: city ? "none" : "contents" }}>
-        {children}
-      </div>
+      <div style={{ display: city ? "none" : "contents" }}>{children}</div>
     </>
   );
 }

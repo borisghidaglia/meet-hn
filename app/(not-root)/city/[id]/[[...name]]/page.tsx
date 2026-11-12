@@ -64,48 +64,56 @@ export default async function CityPage({
   return (
     <div {...previewCity}>
       <p className="text-3xl">{getFlagEmoji(selectedCity.countryCode)}</p>
-      <p>
-        <span className="mr-2 text-xl font-semibold">
-          {selectedCity.hackers}
-        </span>
-        {selectedCity.hackers > 1 ? "hackers" : "hacker"} in {selectedCity.name}
-        {selectedCity.country ? `, ${selectedCity.country}` : null}
-      </p>
-      {selectedCity.communityLinks === undefined ? null : (
-        <>
-          <div className="mt-2 flex items-center gap-2">
-            <p className="font-semibold">Community Links</p>
-            <Popover>
-              <PopoverTrigger asChild>
-                <button className="p-1">
-                  <QuestionMarkCircledIcon className="h-5 w-5" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="center"
-                side="right"
-                avoidCollisions={true}
-                className="bg-[#fefef8] px-2 py-1.5"
-              >
-                <p className="text-sm">
-                  Want to list your link here? Send an email to{" "}
-                  <span className="font-medium">community@meet.hn</span>
-                </p>
-              </PopoverContent>
-            </Popover>
-          </div>
-          <ul className="list-inside">
-            {selectedCity.communityLinks.map((cl) => (
-              <li key={cl.link}>
-                → <ExternalLink href={cl.link}>{cl.name}</ExternalLink>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <GroupToggle>
-        <UserTable city={selectedCity} />
-      </GroupToggle>
+      {/* The count stays in view (below the map on phones) until the list
+          ends. */}
+      <section>
+        <p
+          data-city-bar
+          className="sticky top-[calc(var(--map-height)-1px)] z-[5] -mx-5 bg-[#f6f6ef] px-5 py-2 md:-top-5"
+        >
+          <span className="mr-2 text-xl font-semibold">
+            {selectedCity.hackers}
+          </span>
+          {selectedCity.hackers > 1 ? "hackers" : "hacker"} in{" "}
+          {selectedCity.name}
+          {selectedCity.country ? `, ${selectedCity.country}` : null}
+        </p>
+        {selectedCity.communityLinks === undefined ? null : (
+          <>
+            <div className="mt-2 flex items-center gap-2">
+              <p className="font-semibold">Community Links</p>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button className="p-1">
+                    <QuestionMarkCircledIcon className="h-5 w-5" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="center"
+                  side="right"
+                  avoidCollisions={true}
+                  className="bg-[#fefef8] px-2 py-1.5"
+                >
+                  <p className="text-sm">
+                    Want to list your link here? Send an email to{" "}
+                    <span className="font-medium">community@meet.hn</span>
+                  </p>
+                </PopoverContent>
+              </Popover>
+            </div>
+            <ul className="list-inside">
+              {selectedCity.communityLinks.map((cl) => (
+                <li key={cl.link}>
+                  → <ExternalLink href={cl.link}>{cl.name}</ExternalLink>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <GroupToggle>
+          <UserTable city={selectedCity} />
+        </GroupToggle>
+      </section>
       <NearbySection city={selectedCity} />
     </div>
   );

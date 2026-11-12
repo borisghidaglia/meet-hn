@@ -46,9 +46,16 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`bg-[#f6f6ef] ${inter.className}`}>
-        <main className="grid overflow-hidden md:h-dvh md:grid-cols-[max-content,1fr]">
+        {/* Phones: the map stays at the top of the screen and the page scrolls
+            under it (MapComponent), so navigating never moves the map, and
+            the browser restores the page's scroll on back/forward. Desktop:
+            the page scrolls in its own column, next to the map. The column
+            has no overflow clip on phones: in it, iOS Safari moves the city's
+            sticky count from the main thread, so it jitters while scrolling
+            (main clips instead). */}
+        <main className="grid overflow-x-clip md:h-dvh md:grid-cols-[max-content,1fr] md:overflow-hidden">
           <PendingCityProvider>
-            <div className="flex flex-col gap-8 overflow-x-hidden overflow-y-scroll p-5 md:w-[512px]">
+            <div className="flex flex-col gap-8 p-5 md:w-[512px] md:overflow-x-hidden md:overflow-y-scroll">
               <PendingCity header={<Header />}>{children}</PendingCity>
             </div>
             <MapComponent />

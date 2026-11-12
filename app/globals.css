@@ -74,3 +74,31 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Phones: the map is pinned to the top of the screen and the page scrolls
+   under it (app/layout.tsx). */
+:root {
+  --map-height: 40svh;
+}
+/* Whole pixels, so the map's bottom edge and the bar pinned under it
+   (the city page) land on the same device pixel. */
+@supports (height: round(down, 40svh, 1px)) {
+  :root {
+    --map-height: round(down, 40svh, 1px);
+  }
+}
+@media (max-width: 767px) {
+  /* Keep what Next.js scrolls to on navigation (and #anchors) clear of the
+     map: https://nextjs.org/docs/app/api-reference/components/link#scroll-offset-with-sticky-headers */
+  html {
+    scroll-padding-top: var(--map-height);
+  }
+  /* While typing, the keyboard takes about half the screen: let the map
+     scroll away with the page, so the field and its suggestions have room. */
+  html:has(:is(input, textarea):not([type="checkbox"]):focus) {
+    scroll-padding-top: 0;
+  }
+  html:has(:is(input, textarea):not([type="checkbox"]):focus) .map-pane {
+    position: relative;
+  }
+}

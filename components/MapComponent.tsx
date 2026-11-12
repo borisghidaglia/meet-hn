@@ -12,7 +12,9 @@ export default async function MapComponent() {
     return <MapError />;
   }
   return (
-    <div className="relative h-[400px] w-full md:h-full">
+    // Phones: pinned to the top, above the page (see app/globals.css for the
+    // scroll offset and for typing in a form).
+    <div className="map-pane relative w-full max-md:sticky max-md:top-0 max-md:z-10 max-md:order-first max-md:h-[var(--map-height)] md:h-full">
       <MapPreview />
       <MapContainerClient cities={cities} className="h-full w-full" />
     </div>
