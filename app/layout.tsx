@@ -4,7 +4,9 @@ import { Inter } from "next/font/google";
 import { preconnect } from "react-dom";
 
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
+import Header from "@/components/Header";
 import MapComponent from "@/components/MapComponent";
+import { PendingCity, PendingCityProvider } from "@/components/PendingCity";
 
 import "./globals.css";
 
@@ -45,10 +47,12 @@ export default function RootLayout({
     <html lang="en">
       <body className={`bg-[#f6f6ef] ${inter.className}`}>
         <main className="grid overflow-hidden md:h-dvh md:grid-cols-[max-content,1fr]">
-          <div className="flex flex-col gap-8 overflow-x-hidden overflow-y-scroll p-5 md:w-[512px]">
-            {children}
-          </div>
-          <MapComponent />
+          <PendingCityProvider>
+            <div className="flex flex-col gap-8 overflow-x-hidden overflow-y-scroll p-5 md:w-[512px]">
+              <PendingCity header={<Header />}>{children}</PendingCity>
+            </div>
+            <MapComponent />
+          </PendingCityProvider>
         </main>
         {shouldInjectToolbar && <VercelToolbar />}
       </body>

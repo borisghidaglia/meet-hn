@@ -10,8 +10,8 @@ import {
   tileLayer,
 } from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { useParams, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useParams } from "next/navigation";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 import { markMapReady } from "@/app/_lib/mapReady";
 import {
@@ -27,7 +27,7 @@ import { cityGeo } from "@/app/_lib/nearby";
 import iconSrc from "@/public/logo.svg";
 
 import { MapCity } from "@/app/_lib/mapCity";
-import { cityPath } from "@/app/_lib/cityPath";
+import { useGoToCity } from "@/components/PendingCity";
 
 const maxMarkerSize = 40;
 export default function MapContainer({
@@ -39,10 +39,19 @@ export default function MapContainer({
 }) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<LeafletMapClass | undefined>(undefined);
-  const router = useRouter();
   const { id } = useParams<{ id?: string }>();
   const selectedCityId = id ? decodeURIComponent(id) : undefined;
   const selectedCity = cities.find((city) => city.id === selectedCityId);
+  const goToCity = useGoToCity();
+  // Answer a marker click at once: move the map and show what the marker
+  // knows while the page loads (components/PendingCity.tsx). An Effect Event,
+  // so the markers, bound once per city list, see the current selection.
+  const onMarkerClick = useEffectEvent(
+    (city: MapCity, coords: [number, number]) => {
+      if (mapContainerRef.current) centerOn(mapContainerRef.current, coords);
+      if (city.id !== selectedCityId) goToCity(city);
+    },
+  );
 
   useEffect(() => {
     if (
@@ -60,6 +69,9 @@ export default function MapContainer({
     const cityCoords = selectedCity && getCityCoords(selectedCity);
     const mapContainer = leafletMap(mapRef.current, {
       maxBounds: new LatLngBounds(WORLD_BOUNDS),
+      // Animate zooms of up to 6 levels (Leaflet's default is 4) so moving
+      // to a city from a world view is animated too (see centerOn).
+      zoomAnimationThreshold: 6,
     }).setView(
       cityCoords ?? [userCoord.lat, userCoord.lon],
       cityCoords ? CITY_ZOOM : REGION_ZOOM,
@@ -80,6 +92,10 @@ export default function MapContainer({
     tileLayer(TILE_URL, {
       noWrap: true,
       maxZoom: 19,
+      // Request the tiles a pan uncovers every 50 ms instead of every 200, so
+      // centerOn's pan fills in sooner. Only tiles in view are ever fetched:
+      // OSM's tile policy forbids fetching tiles the user isn't viewing.
+      updateInterval: 50,
       attribution:
         '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     })
@@ -104,7 +120,8 @@ export default function MapContainer({
     const selectedCityCoords = getCityCoords(selectedCity);
     if (!selectedCityCoords) return;
 
-    mapContainerRef.current?.setView(selectedCityCoords, CITY_ZOOM);
+    if (mapContainerRef.current)
+      centerOn(mapContainerRef.current, selectedCityCoords);
   }, [selectedCity]);
 
   useEffect(() => {
@@ -139,17 +156,16 @@ export default function MapContainer({
           }`,
         )
         .openTooltip();
-      cityMarker.on("click", () => router.push(cityPath(city)));
+      cityMarker.on("click", () => onMarkerClick(city, cityCoords));
       cityMarker.addTo(mapContainerRef.current);
       markers.push(Object.assign(cityMarker, { hackers: city.hackers }));
     }
 
-    mapContainerRef.current.addEventListener("zoom", () => {
-      if (!mapContainerRef.current) return;
-
+    const map = mapContainerRef.current;
+    const onZoom = () => {
       for (const marker of markers) {
         // Compute icon sizes
-        const zoomLevel = mapContainerRef.current.getZoom();
+        const zoomLevel = map.getZoom();
         const minMarkerSize = getMinMarkerSize(zoomLevel);
         const iconSize =
           minMarkerSize +
@@ -163,15 +179,25 @@ export default function MapContainer({
         });
         marker.setIcon(MarkerIcon);
       }
-    });
+    };
+    map.on("zoom", onZoom);
     return () => {
+      map.off("zoom", onZoom);
       for (const marker of markers) {
-        mapContainerRef.current?.removeLayer(marker);
+        map.removeLayer(marker);
       }
     };
-  }, [cities, router]);
+  }, [cities]);
 
   return <div ref={mapRef} className={className} />;
+}
+
+// Center the map on a city. Never zooms out (the old tiles would be dropped
+// before the new ones load: the whole map went grey for ~400 ms), and always
+// animates (Leaflet otherwise resets the view, also grey, when the city is
+// more than a screen away or more than zoomAnimationThreshold levels deep).
+function centerOn(map: LeafletMapClass, coords: [number, number]) {
+  map.setView(coords, Math.max(map.getZoom(), CITY_ZOOM), { animate: true });
 }
 
 // OSM-keyed pages (R71525) store lat/lon as fields; legacy ids are "lat,lon".
