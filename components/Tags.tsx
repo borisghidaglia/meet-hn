@@ -1,5 +1,6 @@
 export const Tag = ({ children }: { children: React.ReactNode }) => (
-  <span className="inline-flex items-center whitespace-nowrap rounded bg-[#99999a] px-2.5 py-0.5 text-xs font-medium text-white">
+  // White on #6b6b6b: 5.3:1 contrast (WCAG AA asks for 4.5:1).
+  <span className="inline-flex items-center whitespace-nowrap rounded bg-[#6b6b6b] px-2.5 py-0.5 text-xs font-medium text-white">
     {children}
   </span>
 );
