@@ -10,7 +10,7 @@ import {
   tileLayer,
 } from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { markMapReady } from "@/app/_lib/mapReady";
@@ -27,7 +27,11 @@ import { cityGeo } from "@/app/_lib/nearby";
 import iconSrc from "@/public/logo.svg";
 
 import { MapCity } from "@/app/_lib/mapCity";
+import { cityPath } from "@/app/_lib/cityPath";
 import { useGoToCity } from "@/components/PendingCity";
+
+// Long enough to skip markers the mouse only crosses.
+const HOVER_PREFETCH_MS = 100;
 
 const maxMarkerSize = 40;
 export default function MapContainer({
@@ -39,6 +43,7 @@ export default function MapContainer({
 }) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<LeafletMapClass | undefined>(undefined);
+  const router = useRouter();
   const { id } = useParams<{ id?: string }>();
   const selectedCityId = id ? decodeURIComponent(id) : undefined;
   const selectedCity = cities.find((city) => city.id === selectedCityId);
@@ -127,7 +132,7 @@ export default function MapContainer({
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
-    const markers: (Marker & { hackers: number })[] = [];
+    const markers: (Marker & { hackers: number; city: MapCity })[] = [];
     const cityHackers = cities.map((c) => c.hackers);
     const [min, max] = [Math.min(...cityHackers), Math.max(...cityHackers)];
     for (const city of cities) {
@@ -158,8 +163,41 @@ export default function MapContainer({
         .openTooltip();
       cityMarker.on("click", () => onMarkerClick(city, cityCoords));
       cityMarker.addTo(mapContainerRef.current);
-      markers.push(Object.assign(cityMarker, { hackers: city.hackers }));
+      markers.push(Object.assign(cityMarker, { hackers: city.hackers, city }));
     }
+
+    // Prefetch a city's page as its marker is pointed at, so the click finds
+    // it ready (a page this CDN region hasn't served yet takes ~400 ms to
+    // fetch from iad1). Mouse: after a short hover, not while sweeping across
+    // markers. Touch: on touch-down, ahead of the click. Native pointer events
+    // on the container, since Leaflet replaces marker icons on zoom and only
+    // sees touches as (late) compatibility mouse events.
+    const container = mapContainerRef.current.getContainer();
+    const cityAt = (target: EventTarget | null) =>
+      target instanceof Element &&
+      target.classList.contains("leaflet-marker-icon")
+        ? markers.find((m) => m.getElement() === target)?.city
+        : undefined;
+    let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+    const onPointerOver = (e: PointerEvent) => {
+      const city = cityAt(e.target);
+      if (!city || e.pointerType !== "mouse") return;
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(
+        () => router.prefetch(cityPath(city)),
+        HOVER_PREFETCH_MS,
+      );
+    };
+    const onPointerOut = () => clearTimeout(hoverTimer);
+    const onPointerDown = (e: PointerEvent) => {
+      // A mouse click's prefetch is already done or under way from the hover.
+      if (e.pointerType === "mouse") return;
+      const city = cityAt(e.target);
+      if (city) router.prefetch(cityPath(city));
+    };
+    container.addEventListener("pointerover", onPointerOver);
+    container.addEventListener("pointerout", onPointerOut);
+    container.addEventListener("pointerdown", onPointerDown);
 
     const map = mapContainerRef.current;
     const onZoom = () => {
@@ -183,11 +221,15 @@ export default function MapContainer({
     map.on("zoom", onZoom);
     return () => {
       map.off("zoom", onZoom);
+      clearTimeout(hoverTimer);
+      container.removeEventListener("pointerover", onPointerOver);
+      container.removeEventListener("pointerout", onPointerOut);
+      container.removeEventListener("pointerdown", onPointerDown);
       for (const marker of markers) {
         map.removeLayer(marker);
       }
     };
-  }, [cities]);
+  }, [cities, router]);
 
   return <div ref={mapRef} className={className} />;
 }
