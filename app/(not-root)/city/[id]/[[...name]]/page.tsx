@@ -10,7 +10,12 @@ import { getUsers } from "@/app/_db/User";
 import { cityGeo, GeoPlace, nearby, NEARBY_KM } from "@/app/_lib/nearby";
 import { getClientUser } from "@/app/_db/User.client";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
-import { InterestsSwitch } from "@/components/Interests";
+import {
+  CountBar,
+  InterestsBar,
+  Separator,
+  UserGrid,
+} from "@/components/CityList";
 import { MAP_PREVIEW_CITY_ATTR } from "@/app/_lib/mapView";
 import { Socials } from "@/components/Socials";
 import { Tag } from "@/components/Tags";
@@ -67,20 +72,15 @@ export default async function CityPage({
   return (
     <div {...previewCity}>
       <p className="text-3xl">{getFlagEmoji(selectedCity.countryCode)}</p>
-      {/* The count stays in view (below the map on phones) until the list
-          ends. */}
       <section>
-        <p
-          data-city-bar
-          className="sticky top-[calc(var(--map-height)-1px)] z-[5] -mx-5 bg-[#f6f6ef] px-5 py-2 md:-top-5"
-        >
-          <span className="mr-2 text-xl font-semibold">
-            {selectedCity.hackers}
-          </span>
-          {selectedCity.hackers > 1 ? "hackers" : "hacker"} in{" "}
-          {selectedCity.name}
-          {selectedCity.country ? `, ${selectedCity.country}` : null}
-        </p>
+        <CountBar
+          hackers={selectedCity.hackers}
+          place={
+            selectedCity.country
+              ? `${selectedCity.name}, ${selectedCity.country}`
+              : selectedCity.name
+          }
+        />
         {selectedCity.communityLinks === undefined ? null : (
           <>
             <div className="mt-2 flex items-center gap-2">
@@ -114,12 +114,7 @@ export default async function CityPage({
           </>
         )}
         {withInterests > 0 ? (
-          <div className="mt-2 flex items-center justify-between gap-4">
-            <p className="text-sm text-gray-600">
-              {withInterests} of {users.length} with interests
-            </p>
-            <InterestsSwitch />
-          </div>
+          <InterestsBar withInterests={withInterests} users={users.length} />
         ) : null}
         <UserTable users={users} />
       </section>
@@ -193,8 +188,7 @@ async function NearbySection({ city }: { city: City }) {
 
 function UserTable({ users }: { users: ClientUser[] }) {
   return (
-    <div className="mt-3 grid grid-cols-[max-content,1fr] gap-x-12 gap-y-1">
-      <div className="col-span-full h-px bg-gray-300"></div>
+    <UserGrid>
       {users.map((clientUser) => {
         const isClientUserRegisterToAtHn =
           clientUser.socials?.find((s) => s.name === "at.hn") !== undefined;
@@ -228,11 +222,11 @@ function UserTable({ users }: { users: ClientUser[] }) {
                 ))}
               </div>
             ) : null}
-            <div className="col-span-full h-px bg-gray-300"></div>
+            <Separator />
           </Fragment>
         );
       })}
-    </div>
+    </UserGrid>
   );
 }
 

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import {
   createContext,
+  Fragment,
   startTransition,
   use,
   useCallback,
@@ -13,10 +14,17 @@ import {
 
 import { cityPath } from "@/app/_lib/cityPath";
 import { MapCity } from "@/app/_lib/mapCity";
+import {
+  CountBar,
+  InterestsBar,
+  Separator,
+  UserGrid,
+} from "@/components/CityList";
 
 // A map click answers at once: the map moves, and if the city's page takes a
-// moment, the column shows the city's name and count (from the marker) with a
-// skeleton for its user list until the page arrives. A page this CDN region
+// moment, the column shows the page's frame from what the marker knows (name,
+// count, how many list interests): the count bar, the Interests bar and one
+// skeleton row per user, laid out as the page's, until the page arrives. A page this CDN region
 // hasn't served yet takes ~300-600 ms (it is fetched from iad1); a cached or
 // prefetched one ~30-80 ms.
 //
@@ -108,24 +116,54 @@ export function PendingCity({
             <p className="text-3xl" aria-hidden>
               &nbsp;
             </p>
-            {/* Where the city page's bar puts it. */}
-            <p className="py-2">
-              <span className="mr-2 text-xl font-semibold">{city.hackers}</span>
-              {city.hackers > 1 ? "hackers" : "hacker"} in {city.name}
-            </p>
-            <div className="mt-4 grid gap-3" aria-hidden>
-              {Array.from({ length: Math.min(city.hackers, 6) }, (_, i) => (
-                <div
-                  key={i}
-                  className="h-4 w-40 animate-pulse rounded bg-gray-300/60"
+            {/* The page's own parts, so that it lands without moving them. */}
+            <section>
+              <CountBar hackers={city.hackers} place={city.name} />
+              {city.interests ? (
+                <InterestsBar
+                  withInterests={city.interests}
+                  users={city.hackers}
                 />
-              ))}
-            </div>
+              ) : null}
+              <UserGrid>
+                {Array.from({ length: city.hackers }, (_, i) => (
+                  <SkeletonRow key={i} i={i} />
+                ))}
+              </UserGrid>
+            </section>
           </div>
         </div>
       ) : null}
       {/* Kept mounted while hidden; `contents` keeps the column's flex gap. */}
       <div style={{ display: city ? "none" : "contents" }}>{children}</div>
     </>
+  );
+}
+
+// Usernames and socials vary in width and count: vary the skeleton's rows
+// too (the same for every city), rather than draw a grid of equal bars.
+const NAME_REM = [6.5, 8, 5, 9, 7, 5.5, 7.5, 6];
+const ICONS = [2, 0, 1, 3, 1, 0, 2, 1, 0];
+
+// One user row of the city page: username (24 px line) and social icons.
+function SkeletonRow({ i }: { i: number }) {
+  return (
+    <Fragment>
+      <p className="flex h-6 items-center" aria-hidden>
+        <span
+          className="h-4 rounded bg-gray-300/70 motion-safe:animate-pulse"
+          style={{ width: `${NAME_REM[i % NAME_REM.length] ?? 6}rem` }}
+        />
+      </p>
+      <div className="mt-0.5 flex gap-1.5" aria-hidden>
+        {Array.from({ length: ICONS[i % ICONS.length] ?? 0 }, (_, j) => (
+          <span
+            key={j}
+            className="h-5 w-5 rounded bg-gray-300/70 motion-safe:animate-pulse"
+          />
+        ))}
+      </div>
+      <Separator />
+    </Fragment>
   );
 }
