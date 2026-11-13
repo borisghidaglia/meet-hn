@@ -15,6 +15,7 @@ import {
 } from "react";
 
 import { cityPath } from "@/app/_lib/cityPath";
+import { getFlagEmoji } from "@/app/_lib/flag";
 import { MapCity } from "@/app/_lib/mapCity";
 import {
   CountBar,
@@ -25,10 +26,11 @@ import {
 
 // A map click answers at once: the map moves, and if the city's page takes a
 // moment, the column shows the page's frame from what the marker knows (name,
-// count, community links): the count bar, the links, the Interests bar and a
-// skeleton row per user, up to a screenful, laid out as the page's, until the
-// page arrives. A page this CDN region hasn't served yet takes ~300-600 ms (it
-// is fetched from iad1); a cached or prefetched one ~30-80 ms.
+// country, count, community links): the flag, the count bar, the links, the
+// Interests bar and a skeleton row per user, up to a screenful, laid out as
+// the page's, until the page arrives. A page this CDN region hasn't served yet
+// takes ~300-600 ms (it is fetched from iad1); a cached or prefetched one
+// ~30-80 ms.
 //
 // The pending city is an optimistic value set in the same transition as
 // router.push (the pattern in Next's interactive-apps guide), so React drops
@@ -128,13 +130,18 @@ export function PendingCity({
         <div ref={placeholderRef} className="flex flex-col gap-8">
           {header}
           <div aria-busy="true">
-            {/* The flag's line on the city page. */}
+            {/* The page's heading, from the same stored names. */}
             <p className="text-3xl" aria-hidden>
-              &nbsp;
+              {getFlagEmoji(city.countryCode)}
             </p>
             {/* The page's own parts, so that it lands without moving them. */}
             <section>
-              <CountBar hackers={city.hackers} place={city.name} />
+              <CountBar
+                hackers={city.hackers}
+                place={
+                  city.country ? `${city.name}, ${city.country}` : city.name
+                }
+              />
               {city.links ? (
                 <CommunityLinksSkeleton links={city.links} />
               ) : null}

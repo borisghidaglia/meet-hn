@@ -10,6 +10,7 @@ import { getUsers } from "@/app/_db/User";
 import { cityGeo, GeoPlace, nearby, NEARBY_KM } from "@/app/_lib/nearby";
 import { getClientUser } from "@/app/_db/User.client";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
+import { getFlagEmoji } from "@/app/_lib/flag";
 import {
   CountBar,
   InterestsBar,
@@ -235,13 +236,4 @@ function decode(s: string) {
   } catch {
     return s;
   }
-}
-
-function getFlagEmoji(countryCode?: string) {
-  if (countryCode === undefined) return "🌍";
-  const codePoints = countryCode
-    .toUpperCase()
-    .split("")
-    .map((char) => 127397 + char.charCodeAt(0));
-  return String.fromCodePoint(...codePoints);
 }
