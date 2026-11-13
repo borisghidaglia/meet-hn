@@ -1,16 +1,11 @@
-"use client";
-
 import { ExternalLink } from "@/components/ui/ExternalLink";
-import MapContainerClient from "./MapContainerClient";
 
+// Over the map (components/MapComponent.tsx) when the city list can't be read.
+// Above Leaflet's tiles and markers, below its zoom buttons.
 export default function MapError() {
   return (
-    <div className="grid grid-cols-1 grid-rows-1 place-items-center">
-      <MapContainerClient
-        cities={[]}
-        className="col-start-1 row-start-1 h-[var(--map-height)] w-full md:h-full"
-      />
-      <div className="z-[999] col-start-1 row-start-1 mx-5 flex max-w-sm flex-col gap-2 rounded-md bg-black/70 px-4 py-2 text-white shadow-2xl lg:mx-0">
+    <div className="pointer-events-none absolute inset-0 z-[999] grid place-items-center">
+      <div className="pointer-events-auto mx-5 flex max-w-sm flex-col gap-2 rounded-md bg-black/70 px-4 py-2 text-white shadow-2xl lg:mx-0">
         <p>Cities cannot be fetched right now.</p>
         <p>
           Please make{" "}
