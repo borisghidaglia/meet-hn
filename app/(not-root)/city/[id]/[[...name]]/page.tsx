@@ -194,7 +194,7 @@ function UserTable({ users }: { users: ClientUser[] }) {
 
         return (
           <Fragment key={clientUser.username}>
-            <p data-user-row>
+            <p>
               <ExternalLink
                 href={
                   isClientUserRegisterToAtHn
