@@ -24,6 +24,12 @@ const nextConfig = {
   // instead of through (billed) Image Optimization. Logos are SVG, already
   // served as is.
   images: { unoptimized: true },
+  // Off for now: with it on, prefetching a link that redirects (a city's old
+  // id or name, still shown by a stale page or an open tab) repeats forever,
+  // ~20 requests/s. It gave no measurable speed here. Turn it back on once a
+  // Next release fixes https://github.com/vercel/next.js/issues/100431 (its
+  // test: https://github.com/vercel/next.js/pull/101693).
+  experimental: { optimisticRouting: false },
   logging: {
     fetches: {
       fullUrl: true,
