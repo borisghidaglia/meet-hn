@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Fragment } from "react";
 import { QuestionMarkCircledIcon } from "@radix-ui/react-icons";
@@ -39,6 +40,31 @@ export async function generateStaticParams() {
   }));
 }
 
+// "Paris, France", as the count bar names it.
+const placeName = (city: City) =>
+  city.country ? `${city.name}, ${city.country}` : city.name;
+
+// Each city's own title and description in search results, and its one URL
+// as canonical (a bare id or an old name redirects there anyway). Redirected
+// and unknown ids get none: they render no page.
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const city = await getCity(decode((await params).id));
+  if (city === undefined) return {};
+  const place = placeName(city);
+  return {
+    title: `Hacker News readers in ${place} · meet.hn`,
+    description:
+      city.hackers === 1
+        ? `Meet the Hacker News reader in ${place}: their profile and socials.`
+        : `Meet the ${city.hackers} Hacker News readers in ${place}: their profiles and socials.`,
+    alternates: { canonical: cityPath(city) },
+  };
+}
+
 export default async function CityPage({
   params,
 }: {
@@ -76,11 +102,7 @@ export default async function CityPage({
       <section>
         <CountBar
           hackers={selectedCity.hackers}
-          place={
-            selectedCity.country
-              ? `${selectedCity.name}, ${selectedCity.country}`
-              : selectedCity.name
-          }
+          place={placeName(selectedCity)}
         />
         {selectedCity.communityLinks === undefined ? null : (
           <>
