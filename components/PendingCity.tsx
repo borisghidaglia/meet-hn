@@ -23,8 +23,8 @@ import {
 
 // A map click answers at once: the map moves, and if the city's page takes a
 // moment, the column shows the page's frame from what the marker knows (name,
-// count, how many list interests): the count bar, the Interests bar and one
-// skeleton row per user, laid out as the page's, until the page arrives. A page this CDN region
+// count): the count bar, the Interests bar and one skeleton row per user,
+// laid out as the page's, until the page arrives. A page this CDN region
 // hasn't served yet takes ~300-600 ms (it is fetched from iad1); a cached or
 // prefetched one ~30-80 ms.
 //
@@ -119,12 +119,7 @@ export function PendingCity({
             {/* The page's own parts, so that it lands without moving them. */}
             <section>
               <CountBar hackers={city.hackers} place={city.name} />
-              {city.interests ? (
-                <InterestsBar
-                  withInterests={city.interests}
-                  users={city.hackers}
-                />
-              ) : null}
+              <InterestsBar users={city.hackers} />
               <UserGrid>
                 {Array.from({ length: city.hackers }, (_, i) => (
                   <SkeletonRow key={i} i={i} />

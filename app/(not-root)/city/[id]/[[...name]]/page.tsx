@@ -113,9 +113,7 @@ export default async function CityPage({
             </ul>
           </>
         )}
-        {withInterests > 0 ? (
-          <InterestsBar withInterests={withInterests} users={users.length} />
-        ) : null}
+        <InterestsBar withInterests={withInterests} users={users.length} />
         <UserTable users={users} />
       </section>
       <NearbySection city={selectedCity} />

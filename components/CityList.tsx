@@ -24,19 +24,30 @@ export function CountBar({
   );
 }
 
+// On every city page, even where nobody lists interests (the switch is then
+// disabled), so the placeholder can always draw it. The placeholder doesn't
+// know how many list interests: `withInterests` undefined draws a bar there.
 export function InterestsBar({
   withInterests,
   users,
 }: {
-  withInterests: number;
+  withInterests?: number;
   users: number;
 }) {
   return (
     <div className="mt-2 flex items-center justify-between gap-4">
       <p className="text-sm text-gray-600">
-        {withInterests} of {users} with interests
+        {withInterests === undefined ? (
+          <span
+            aria-hidden
+            className="inline-block h-3.5 w-5 rounded bg-gray-300/70 align-middle motion-safe:animate-pulse"
+          />
+        ) : (
+          withInterests
+        )}{" "}
+        of {users} with interests
       </p>
-      <InterestsSwitch />
+      <InterestsSwitch disabled={withInterests === 0} />
     </div>
   );
 }

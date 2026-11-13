@@ -1,5 +1,4 @@
 import { getCities } from "@/app/_actions/getCities";
-import { getInterestCounts } from "@/app/_db/User";
 import { MapCity, toMapCity } from "@/app/_lib/mapCity";
 import MapContainerClient from "./MapContainerClient";
 import MapError from "./MapError";
@@ -8,12 +7,7 @@ import { MapPreview } from "./MapPreview";
 export default async function MapComponent() {
   let cities: MapCity[];
   try {
-    const [all, interests] = await Promise.all([
-      getCities(),
-      // Only for the placeholder: the map works without it.
-      getInterestCounts().catch(() => ({}) as Record<string, number>),
-    ]);
-    cities = all.map((city) => toMapCity(city, interests[city.id]));
+    cities = (await getCities()).map(toMapCity);
   } catch (error) {
     return <MapError />;
   }
