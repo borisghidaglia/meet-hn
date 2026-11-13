@@ -8,7 +8,7 @@ import Header from "@/components/Header";
 import { InterestsProvider } from "@/components/Interests";
 import MapComponent from "@/components/MapComponent";
 import { PendingCity, PendingCityProvider } from "@/components/PendingCity";
-import { SITE_URL } from "@/app/_lib/site";
+import { SITE_URL, siteOpenGraph } from "@/app/_lib/site";
 
 import "./globals.css";
 
@@ -18,19 +18,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "meet.hn",
   description: "Meet the Hacker News community in your city",
-  openGraph: {
-    siteName: "meet.hn",
-    title: "meet.hn",
-    description: "Meet the Hacker News community in your city",
-    url: "https://meet.hn",
-    images: [
-      {
-        url: "og-800-600.png",
-        width: 800,
-        height: 600,
-      },
-    ],
-  },
+  // No url: the home page and the city pages each give their own.
+  openGraph: siteOpenGraph,
 };
 
 export const dynamic = "error";

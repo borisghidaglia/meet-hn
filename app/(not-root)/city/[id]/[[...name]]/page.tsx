@@ -12,6 +12,7 @@ import { cityGeo, GeoPlace, nearby, NEARBY_KM } from "@/app/_lib/nearby";
 import { getClientUser } from "@/app/_db/User.client";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
 import { getFlagEmoji } from "@/app/_lib/flag";
+import { siteOpenGraph } from "@/app/_lib/site";
 import {
   CountBar,
   InterestsBar,
@@ -44,9 +45,9 @@ export async function generateStaticParams() {
 const placeName = (city: City) =>
   city.country ? `${city.name}, ${city.country}` : city.name;
 
-// Each city's own title and description in search results, and its one URL
-// as canonical (a bare id or an old name redirects there anyway). Redirected
-// and unknown ids get none: they render no page.
+// Each city's own title and description in search results and shared links,
+// and its one URL as canonical and og:url (a bare id or an old name redirects
+// there anyway). Redirected and unknown ids get none: they render no page.
 export async function generateMetadata({
   params,
 }: {
@@ -55,13 +56,17 @@ export async function generateMetadata({
   const city = await getCity(decode((await params).id));
   if (city === undefined) return {};
   const place = placeName(city);
+  const title = `Hacker News readers in ${place} · meet.hn`;
+  const description =
+    city.hackers === 1
+      ? `Meet the Hacker News reader in ${place}: their profile and socials.`
+      : `Meet the ${city.hackers} Hacker News readers in ${place}: their profiles and socials.`;
   return {
-    title: `Hacker News readers in ${place} · meet.hn`,
-    description:
-      city.hackers === 1
-        ? `Meet the Hacker News reader in ${place}: their profile and socials.`
-        : `Meet the ${city.hackers} Hacker News readers in ${place}: their profiles and socials.`,
+    title,
+    description,
     alternates: { canonical: cityPath(city) },
+    // A shared link shows the city, and points to it, on the site's card.
+    openGraph: { ...siteOpenGraph, url: cityPath(city), title, description },
   };
 }
 

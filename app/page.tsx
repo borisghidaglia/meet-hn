@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { siteOpenGraph } from "@/app/_lib/site";
 import { SignUpForm } from "@/components/SignUpForm";
 import { ExternalLink } from "@/components/ui/ExternalLink";
 
@@ -7,7 +8,10 @@ import logo from "@/public/logo.svg";
 import Header from "@/components/Header";
 
 // The home page's one URL, also for https://meet.hn/?ref=… and the like.
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: { ...siteOpenGraph, url: "/" },
+};
 
 export default async function Home() {
   return (
