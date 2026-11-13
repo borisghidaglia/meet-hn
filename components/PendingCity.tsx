@@ -25,10 +25,10 @@ import {
 
 // A map click answers at once: the map moves, and if the city's page takes a
 // moment, the column shows the page's frame from what the marker knows (name,
-// count): the count bar, the Interests bar and a skeleton row per user, up
-// to a screenful, laid out as the page's, until the page arrives. A page this
-// CDN region hasn't served yet takes ~300-600 ms (it is fetched from iad1); a
-// cached or prefetched one ~30-80 ms.
+// count, community links): the count bar, the links, the Interests bar and a
+// skeleton row per user, up to a screenful, laid out as the page's, until the
+// page arrives. A page this CDN region hasn't served yet takes ~300-600 ms (it
+// is fetched from iad1); a cached or prefetched one ~30-80 ms.
 //
 // The pending city is an optimistic value set in the same transition as
 // router.push (the pattern in Next's interactive-apps guide), so React drops
@@ -135,6 +135,9 @@ export function PendingCity({
             {/* The page's own parts, so that it lands without moving them. */}
             <section>
               <CountBar hackers={city.hackers} place={city.name} />
+              {city.links ? (
+                <CommunityLinksSkeleton links={city.links} />
+              ) : null}
               <InterestsBar users={city.hackers} />
               <UserGrid>
                 {Array.from(
@@ -151,6 +154,23 @@ export function PendingCity({
       {/* Kept mounted while hidden; `contents` keeps the column's flex gap. */}
       <div style={{ display: city ? "none" : "contents" }}>{children}</div>
     </>
+  );
+}
+
+// The page's Community Links: its heading's row (28 px, as tall as the help
+// button) and a line per link.
+function CommunityLinksSkeleton({ links }: { links: number }) {
+  return (
+    <div className="mt-2" aria-hidden>
+      <p className="flex h-7 items-center">
+        <span className="h-4 w-36 rounded bg-gray-300/70 motion-safe:animate-pulse" />
+      </p>
+      {Array.from({ length: links }, (_, i) => (
+        <p key={i} className="flex h-6 items-center">
+          <span className="h-4 w-48 rounded bg-gray-300/70 motion-safe:animate-pulse" />
+        </p>
+      ))}
+    </div>
   );
 }
 
