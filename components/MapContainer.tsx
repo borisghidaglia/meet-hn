@@ -28,7 +28,7 @@ import iconSrc from "@/public/logo.svg";
 
 import { MapCity } from "@/app/_lib/mapCity";
 import { cityPath } from "@/app/_lib/cityPath";
-import { useGoToCity } from "@/components/PendingCity";
+import { useGoToCity, usePendingCity } from "@/components/PendingCity";
 
 // Long enough to skip markers the mouse only crosses.
 const HOVER_PREFETCH_MS = 100;
@@ -48,13 +48,18 @@ export default function MapContainer({
   const selectedCityId = id ? decodeURIComponent(id) : undefined;
   const selectedCity = cities.find((city) => city.id === selectedCityId);
   const goToCity = useGoToCity();
+  const pendingCity = usePendingCity();
   // Answer a marker click at once: move the map and show what the marker
   // knows while the page loads (components/PendingCity.tsx). An Effect Event,
   // so the markers, bound once per city list, see the current selection.
+  // A click goes to the city unless it is already the one shown, or the one
+  // on its way: comparing with the address bar alone would ignore a click
+  // back on this page's city while another loads, and that one would land.
+  // Navigating supersedes the other navigation (Next drops its result).
   const onMarkerClick = useEffectEvent(
     (city: MapCity, coords: [number, number]) => {
       if (mapContainerRef.current) centerOn(mapContainerRef.current, coords);
-      if (city.id !== selectedCityId) goToCity(city);
+      if (city.id !== (pendingCity?.id ?? selectedCityId)) goToCity(city);
     },
   );
 

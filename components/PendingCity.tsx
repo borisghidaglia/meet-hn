@@ -45,8 +45,8 @@ const SHOW_DELAY_MS = 120;
 // make it flicker.
 const MIN_SHOWN_MS = 300;
 
-// Two contexts so the map, which only navigates, doesn't re-render with the
-// placeholder.
+// The pending city (read by the column, and by the map to tell where it is
+// headed) and the function that sets it as it navigates.
 const PendingContext = createContext<MapCity | null>(null);
 const GoToCityContext = createContext<(city: MapCity) => void>(() => {});
 
@@ -73,6 +73,8 @@ export function PendingCityProvider({
 }
 
 export const useGoToCity = () => use(GoToCityContext);
+// The city a navigation is heading to, until its page shows.
+export const usePendingCity = () => use(PendingContext);
 
 // Wraps the page column.
 export function PendingCity({
