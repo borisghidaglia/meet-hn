@@ -8,7 +8,9 @@ import {
   use,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useOptimistic,
+  useRef,
   useState,
 } from "react";
 
@@ -106,10 +108,24 @@ export function PendingCity({
   }, [pending, shown]);
 
   const city = shown?.city;
+  // The new city opens at its top, however long its page takes. Next.js
+  // scrolls to a page as it lands, but not to one that lands hidden behind
+  // the placeholder: so start the placeholder at the top, where the page will
+  // land. The page scrolls on phones, the column on desktop.
+  const placeholderRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const placeholder = placeholderRef.current;
+    if (!placeholder) return;
+    for (let el = placeholder.parentElement; el; el = el.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = 0;
+    }
+    window.scrollTo(0, 0);
+  }, [city]);
+
   return (
     <>
       {city ? (
-        <div className="flex flex-col gap-8">
+        <div ref={placeholderRef} className="flex flex-col gap-8">
           {header}
           <div aria-busy="true">
             {/* The flag's line on the city page. */}
