@@ -25,10 +25,10 @@ import {
 
 // A map click answers at once: the map moves, and if the city's page takes a
 // moment, the column shows the page's frame from what the marker knows (name,
-// count): the count bar, the Interests bar and one skeleton row per user,
-// laid out as the page's, until the page arrives. A page this CDN region
-// hasn't served yet takes ~300-600 ms (it is fetched from iad1); a cached or
-// prefetched one ~30-80 ms.
+// count): the count bar, the Interests bar and a skeleton row per user, up
+// to a screenful, laid out as the page's, until the page arrives. A page this
+// CDN region hasn't served yet takes ~300-600 ms (it is fetched from iad1); a
+// cached or prefetched one ~30-80 ms.
 //
 // The pending city is an optimistic value set in the same transition as
 // router.push (the pattern in Next's interactive-apps guide), so React drops
@@ -137,9 +137,12 @@ export function PendingCity({
               <CountBar hackers={city.hackers} place={city.name} />
               <InterestsBar users={city.hackers} />
               <UserGrid>
-                {Array.from({ length: city.hackers }, (_, i) => (
-                  <SkeletonRow key={i} i={i} />
-                ))}
+                {Array.from(
+                  { length: Math.min(city.hackers, MAX_ROWS) },
+                  (_, i) => (
+                    <SkeletonRow key={i} i={i} />
+                  ),
+                )}
               </UserGrid>
             </section>
           </div>
@@ -150,6 +153,10 @@ export function PendingCity({
     </>
   );
 }
+
+// Enough rows to fill the screen: rows below it can't move anything in view
+// when the page lands, so a long list needn't be drawn in full.
+const MAX_ROWS = 25;
 
 // Usernames and socials vary in width and count: vary the skeleton's rows
 // too (the same for every city), rather than draw a grid of equal bars.
