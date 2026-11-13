@@ -8,13 +8,14 @@ import Header from "@/components/Header";
 import { InterestsProvider } from "@/components/Interests";
 import MapComponent from "@/components/MapComponent";
 import { PendingCity, PendingCityProvider } from "@/components/PendingCity";
+import { SITE_URL } from "@/app/_lib/site";
 
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://meet.hn"),
+  metadataBase: new URL(SITE_URL),
   title: "meet.hn",
   description: "Meet the Hacker News community in your city",
   openGraph: {
