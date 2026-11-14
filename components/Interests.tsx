@@ -22,18 +22,17 @@ export function InterestsProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Disabled where nobody lists interests; it still shows the choice, which
-// holds for the next city.
-export function InterestsSwitch({ disabled = false }: { disabled?: boolean }) {
+// Not drawn where nobody lists interests (see InterestsBar): the choice holds
+// for the next city that has some.
+export function InterestsSwitch() {
   const [on, setOn] = use(InterestsContext);
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
-      disabled={disabled}
       onClick={() => setOn(!on)}
-      className="-mr-1 flex min-h-11 shrink-0 items-center gap-2 rounded-md px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff6600] disabled:opacity-40"
+      className="-mr-1 flex min-h-11 shrink-0 items-center gap-2 rounded-md px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff6600]"
     >
       Interests
       <span
