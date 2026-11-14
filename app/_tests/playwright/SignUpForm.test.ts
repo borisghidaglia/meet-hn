@@ -38,21 +38,21 @@ test("Full signup", async ({ page }) => {
     await page.getByTestId(name).click();
   }
 
-  await page.getByText("Add Tags...").click();
+  await page.getByText("Add Interests...").click();
   await page.getByRole("option", { name: "AI/ML" }).click();
   await page.getByRole("option", { name: "AI/ML" }).click();
-  await page.getByPlaceholder("Search tags...").click();
-  await page.getByPlaceholder("Search tags...").fill("fitne");
-  await page.getByPlaceholder("Search tags...").press("Enter");
-  await page.getByPlaceholder("Search tags...").fill("");
-  await page.getByPlaceholder("Search tags...").fill("free");
-  await page.getByPlaceholder("Search tags...").press("Enter");
-  await page.getByPlaceholder("Search tags...").fill("");
-  await page.getByPlaceholder("Search tags...").fill("Start");
-  await page.getByPlaceholder("Search tags...").press("Enter");
-  await page.getByPlaceholder("Search tags...").fill("");
-  await page.getByPlaceholder("Search tags...").fill("Web D");
-  await page.getByPlaceholder("Search tags...").press("Enter");
+  await page.getByPlaceholder("Search interests...").click();
+  await page.getByPlaceholder("Search interests...").fill("fitne");
+  await page.getByPlaceholder("Search interests...").press("Enter");
+  await page.getByPlaceholder("Search interests...").fill("");
+  await page.getByPlaceholder("Search interests...").fill("free");
+  await page.getByPlaceholder("Search interests...").press("Enter");
+  await page.getByPlaceholder("Search interests...").fill("");
+  await page.getByPlaceholder("Search interests...").fill("Start");
+  await page.getByPlaceholder("Search interests...").press("Enter");
+  await page.getByPlaceholder("Search interests...").fill("");
+  await page.getByPlaceholder("Search interests...").fill("Web D");
+  await page.getByPlaceholder("Search interests...").press("Enter");
 
   for (const [name, value] of Object.entries(socialNamesToValues)) {
     if (name === "at.hn") continue;

@@ -91,7 +91,7 @@ function InterestsInfo() {
       >
         <p className="text-sm">
           Interests are topics people add to their entry. To add yours, pick
-          them under &ldquo;Add Tags&rdquo; in the{" "}
+          them under &ldquo;Add Interests&rdquo; in the{" "}
           <Link href="/" className="font-medium underline underline-offset-2">
             sign-up form
           </Link>

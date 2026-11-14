@@ -50,7 +50,7 @@ export function TagSelector({
             role="combobox"
             className="w-full justify-between border-[#aaaaa4e3] bg-transparent font-normal text-muted-foreground"
           >
-            Add Tags...
+            Add Interests...
             <CaretSortIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
@@ -72,13 +72,13 @@ export function TagSelector({
           role="combobox"
           className="w-full justify-between border-[#aaaaa4e3] bg-transparent font-normal text-muted-foreground"
         >
-          Add Tags...
+          Add Interests...
           <CaretSortIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </DrawerTrigger>
       <DrawerContent className="z-[9999] border-t-0 bg-[#f6f6ef]">
-        <DrawerDescription className="hidden">Add tags</DrawerDescription>
-        <DrawerTitle className="hidden">Add tags</DrawerTitle>
+        <DrawerDescription className="hidden">Add interests</DrawerDescription>
+        <DrawerTitle className="hidden">Add interests</DrawerTitle>
         <div className="mt-2">
           <TagSelectorList
             className="border-0"
@@ -104,9 +104,9 @@ function TagSelectorList({
     <Command
       className={cn("border border-[#aaaaa4e3] bg-[#f6f6ef]", className)}
     >
-      <CommandInput placeholder="Search tags..." className="h-9" />
+      <CommandInput placeholder="Search interests..." className="h-9" />
       <CommandList>
-        <CommandEmpty>No tag found.</CommandEmpty>
+        <CommandEmpty>No interest found.</CommandEmpty>
         <CommandGroup>
           {supportedTags.map((tag) => (
             <CommandItem key={tag} value={tag} onSelect={onSelect}>
