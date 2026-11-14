@@ -8,17 +8,21 @@ const nextConfig = {
     "127.0.0.1",
     ...(process.env.DEV_ORIGINS?.split(",") ?? []),
   ],
-  // The first links (before Sept 2024) were meet.hn/?city=<id>; the city page
-  // then redirects old ids to their current page.
-  async redirects() {
-    return [
-      {
-        source: "/",
-        has: [{ type: "query", key: "city", value: "(?<city>.+)" }],
-        destination: "/city/:city",
-        permanent: true,
-      },
-    ];
+  // The first links (before Sept 2024) were meet.hn/?city=<id>. Served as
+  // /city/<id> (a rewrite, not a redirect), whose page redirects any id, old
+  // or current, to the city's own URL: one hop in all.
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/",
+          has: [{ type: "query", key: "city", value: "(?<city>.+)" }],
+          destination: "/city/:city",
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
   // The only raster images are two ~2 KB social icons: serve them as they are
   // instead of through (billed) Image Optimization. Logos are SVG, already
