@@ -38,8 +38,11 @@ export default function RootLayout({
     <html lang="en">
       <body className={`bg-[#f6f6ef] ${inter.className}`}>
         {/* Phones: the map stays at the top of the screen and the page scrolls
-            under it (MapComponent), so navigating never moves the map, and
-            the browser restores the page's scroll on back/forward. Desktop:
+            under it (MapComponent), so navigating never moves the map. Back
+            and forward restore the page's scroll, except for a page left
+            through a marker's placeholder (components/PendingCity.tsx): it
+            scrolls to the top before the URL changes, so going back opens
+            that page at its top. Desktop:
             the page scrolls in its own column, next to the map. The column
             has no overflow clip on phones: in it, iOS Safari moves the city's
             sticky count from the main thread, so it jitters while scrolling
