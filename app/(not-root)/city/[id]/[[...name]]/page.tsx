@@ -56,11 +56,12 @@ export async function generateMetadata({
   const city = await getCity(decode((await params).id));
   if (city === undefined) return {};
   const place = placeName(city);
-  const title = `Hacker News readers in ${place} · meet.hn`;
+  // The city first, as people search for it: "Paris, France · meet.hn".
+  const title = `${place} · meet.hn`;
   const description =
     city.hackers === 1
-      ? `Meet the Hacker News reader in ${place}: their profile and socials.`
-      : `Meet the ${city.hackers} Hacker News readers in ${place}: their profiles and socials.`;
+      ? `Meet the 1 hacker in ${place}: their profile and socials.`
+      : `Meet the ${city.hackers} hackers in ${place}: their profiles and socials.`;
   return {
     title,
     description,
