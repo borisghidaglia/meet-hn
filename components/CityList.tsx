@@ -90,8 +90,8 @@ function InterestsInfo() {
         className="bg-[#fefef8] px-3 py-2"
       >
         <p className="text-sm">
-          Interests are topics people add to their entry, like Rust or climbing.
-          To add yours, pick them under &ldquo;Add Tags&rdquo; in the{" "}
+          Interests are topics people add to their entry. To add yours, pick
+          them under &ldquo;Add Tags&rdquo; in the{" "}
           <Link href="/" className="font-medium underline underline-offset-2">
             sign-up form
           </Link>
