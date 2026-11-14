@@ -24,11 +24,13 @@ const TTFB_RUNS = +arg("ttfb-runs", "7");
 const DATE = new Date().toISOString().slice(0, 10);
 const OUT = arg("out", `docs/perf/${PHASE}-${DATE}.json`);
 
-// The same places before and after the migration (ids change; old ids 308 to the new ones).
+// The same places before and after the migration, at each phase's own URL:
+// after it, a page's URL is /city/<id>/<Name> (a bare id or an old id 308s
+// there, which would add a redirect hop to the timings).
 const PAGES = [
   { name: "home", before: "/", after: "/" },
-  { name: "large city (Berlin, ~55 people)", before: "/city/52.510885,13.3989367", after: "/city/R62422" },
-  { name: "small city (Basel, 1 person)", before: "/city/47.5581077,7.5878261", after: "/city/R1683619" },
+  { name: "large city (Berlin, ~55 people)", before: "/city/52.510885,13.3989367", after: "/city/R62422/Berlin" },
+  { name: "small city (Basel, 1 person)", before: "/city/47.5581077,7.5878261", after: "/city/R1683619/Basel" },
 ];
 
 const tmp = mkdtempSync(join(tmpdir(), "meethn-perf-"));
