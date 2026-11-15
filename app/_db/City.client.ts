@@ -1,10 +1,11 @@
 import { cache } from "react";
 
 import { pickerSearchUrl, toPlace } from "../_lib/nominatim";
+import type { KnownPlace } from "../_lib/placeSearch";
 import { debounce } from "../_lib/utils";
 import { FormCity } from "./schema";
 
-export type PickerResult = FormCity & { addresstype: string };
+export type PickerResult = FormCity & { addresstype: string; wikidata?: string };
 
 // Results carry the OSM object id (R71525, N…): a page IS an OSM object. The
 // server re-fetches the pick and resolves it to an existing page (resolvePick).
@@ -16,8 +17,19 @@ const fetchCities = cache(async (searchValue: string): Promise<PickerResult[] | 
     return [{
       id: p.id, pickId: p.id, name: p.name, fullName: p.fullName, country: p.country ?? "",
       countryCode: p.countryCode ?? "", addresstype: p.placeType ?? "", hackers: 0,
+      ...(p.wikidata ? { wikidata: p.wikidata } : {}),
     }];
   });
 });
 
 export const debouncedFetchCities = debounce(fetchCities, 300);
+
+// The places already on meet.hn (app/places.json), fetched once per visit.
+let knownPlaces: Promise<KnownPlace[]> | undefined;
+export const loadKnownPlaces = () =>
+  (knownPlaces ??= fetch("/places.json")
+    .then((res) => (res.ok ? (res.json() as Promise<KnownPlace[]>) : []))
+    .catch(() => {
+      knownPlaces = undefined; // try again on the next focus
+      return [];
+    }));
