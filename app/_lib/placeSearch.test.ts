@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fold, KnownPlace, OsmResult, searchList } from "./placeSearch";
+import { fold, hackersLabel, KnownPlace, OsmResult, searchList } from "./placeSearch";
 
 const K = (p: Partial<KnownPlace> & { id: string; name: string; hackers: number }): KnownPlace => ({ fullName: p.name, ...p });
 const O = (p: Partial<OsmResult> & { id: string; name: string }): OsmResult => ({
@@ -51,4 +51,11 @@ describe("searchList", () => {
 
 describe("fold", () => {
   it("drops accents, case and extra spaces", () => expect(fold("  İzmir  Köln ")).toBe("izmir koln"));
+});
+
+describe("hackersLabel", () => {
+  it("counts hackers, singular for one", () => {
+    expect(hackersLabel(1)).toBe("1 hacker");
+    expect(hackersLabel(38)).toBe("38 hackers");
+  });
 });
