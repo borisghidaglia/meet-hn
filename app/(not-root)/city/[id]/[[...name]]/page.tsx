@@ -8,7 +8,7 @@ import { getCity } from "@/app/_actions/getCity";
 import { City, ClientUser } from "@/app/_db/schema";
 import { getRedirect } from "@/app/_db/Place";
 import { getUsers } from "@/app/_db/User";
-import { cityGeo, GeoPlace, nearby, NEARBY_KM } from "@/app/_lib/nearby";
+import { cityGeo, GeoPlace, NEARBY_KM, placeLists } from "@/app/_lib/nearby";
 import { getClientUser } from "@/app/_db/User.client";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
 import { getFlagEmoji } from "@/app/_lib/flag";
@@ -158,55 +158,76 @@ async function NearbySection({ city }: { city: City }) {
   const places = (await getCities())
     .map(cityGeo)
     .filter((p): p is GeoPlace => p !== null);
-  const { near, region, hackersNear } = nearby(self, places);
-  if (near.length === 0 && region.length === 0) return null;
+  const lists = placeLists(self, places);
+  const { partOf } = lists;
 
   const label = (p: GeoPlace) => (
     <Link href={cityPath({ id: p.id, name: p.name })} className="underline">
       {p.name || "Unnamed place"}
     </Link>
   );
+  const hackers = (n: number) => (n > 1 ? "hackers" : "hacker");
+  const item = (p: GeoPlace, extra?: string) => (
+    <li key={p.id}>
+      → {label(p)}{" "}
+      <span className="text-gray-500">
+        · {p.hackers}
+        {extra ? ` · ${extra}` : ""}
+      </span>
+    </li>
+  );
+
+  const main =
+    lists.kind === "inside" ? (
+      <>
+        <p>
+          <span className="mr-2 text-xl font-semibold">{lists.hackers}</span>
+          more {hackers(lists.hackers)} in {lists.places}{" "}
+          {lists.places > 1 ? "places" : "place"} inside {city.name}
+        </p>
+        {lists.groups.map((g) =>
+          g.area === null ? (
+            <ul key="all" className="mt-1 list-inside">
+              {g.places.map((p) => item(p))}
+            </ul>
+          ) : (
+            <div key={g.area.id} className="mt-3">
+              <p className="font-semibold">
+                {g.area.name}{" "}
+                <span className="font-normal text-gray-500">· {g.hackers}</span>
+              </p>
+              <ul className="list-inside">{g.places.map((p) => item(p))}</ul>
+            </div>
+          ),
+        )}
+      </>
+    ) : lists.near.length > 0 ? (
+      <>
+        <p>
+          <span className="mr-2 text-xl font-semibold">{lists.hackers}</span>
+          more {hackers(lists.hackers)} within {NEARBY_KM} km
+        </p>
+        <ul className="mt-1 list-inside">
+          {lists.near
+            .slice(0, MAX_NEARBY)
+            .map(({ place, km }) => item(place, `${km < 1 ? "<1" : Math.round(km)} km`))}
+        </ul>
+        {lists.near.length > MAX_NEARBY ? (
+          <p className="text-gray-500">
+            and {lists.near.length - MAX_NEARBY} more places
+          </p>
+        ) : null}
+      </>
+    ) : null;
+
+  if (main === null && partOf.length === 0) return null;
   return (
     <section className="mt-8">
-      {near.length > 0 ? (
+      {main}
+      {partOf.length > 0 ? (
         <>
-          <p>
-            <span className="mr-2 text-xl font-semibold">{hackersNear}</span>
-            more {hackersNear > 1 ? "hackers" : "hacker"} within {NEARBY_KM} km
-          </p>
-          <ul className="mt-1 list-inside">
-            {near.slice(0, MAX_NEARBY).map(({ place, km }) => (
-              <li key={place.id}>
-                → {label(place)}{" "}
-                <span className="text-gray-500">
-                  · {place.hackers} · {km < 1 ? "<1" : Math.round(km)} km
-                </span>
-              </li>
-            ))}
-          </ul>
-          {near.length > MAX_NEARBY ? (
-            <p className="text-gray-500">
-              and {near.length - MAX_NEARBY} more places
-            </p>
-          ) : null}
-        </>
-      ) : null}
-      {region.length > 0 ? (
-        <>
-          <p className="mt-4 font-semibold">Also in this region</p>
-          <ul className="mt-1 list-inside">
-            {region.slice(0, MAX_NEARBY).map((place) => (
-              <li key={place.id}>
-                → {label(place)}{" "}
-                <span className="text-gray-500">· {place.hackers}</span>
-              </li>
-            ))}
-          </ul>
-          {region.length > MAX_NEARBY ? (
-            <p className="text-gray-500">
-              and {region.length - MAX_NEARBY} more places
-            </p>
-          ) : null}
+          <p className="mt-4 font-semibold">Part of</p>
+          <ul className="mt-1 list-inside">{partOf.map((p) => item(p))}</ul>
         </>
       ) : null}
     </section>

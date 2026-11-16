@@ -49,6 +49,10 @@ export type City = {
   placeType?: string; // Nominatim addresstype (city, suburb, state, …)
   state?: string; // address.state — same-name places in different states never merge
   wikidata?: string; // Wikidata QID of the OSM object, when it has one
+  // The OSM areas containing the place, nearest first (Nominatim details,
+  // address rows with an OSM id; the country has none). Server-only: the map
+  // never receives it (app/_lib/mapCity.ts). See app/_lib/nearby.ts.
+  parents?: { id: string; name: string }[];
 };
 
 export type CityWithoutMetadata = Omit<City, "createdAt">;

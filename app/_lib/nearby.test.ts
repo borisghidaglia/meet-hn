@@ -1,55 +1,80 @@
 import { describe, expect, it } from "vitest";
 
-import { cityGeo, distanceKm, GeoPlace, isRegion, nearby } from "./nearby";
+import { cityGeo, distanceKm, GeoPlace, GROUP_OVER, placeLists } from "./nearby";
 
 const place = (id: string, lat: number, lon: number, extra: Partial<GeoPlace> = {}): GeoPlace => ({
   id, name: id, hackers: 1, lat, lon, ...extra,
 });
+const chain = (...ids: string[]) => ids.map((id) => ({ id, name: `${id} (OSM)` }));
 
-describe("nearby", () => {
+describe("nearby (pages no chain names)", () => {
   const manhattan = place("Manhattan", 40.7831, -73.9712, { hackers: 2 });
   const brooklyn = place("Brooklyn", 40.6526, -73.9497, { hackers: 3 });
-  const sanJose = place("San Jose", 37.3361, -121.8906);
   const sf = place("San Francisco", 37.7793, -122.4193);
   const oakland = place("Oakland", 37.8044, -122.2712);
 
   it("lists places within 25 km, closest first, but never itself", () => {
-    const n = nearby(manhattan, [manhattan, brooklyn, sf]);
-    expect(n.near.map((x) => x.place.id)).toEqual(["Brooklyn"]);
-    expect(n.hackersNear).toBe(3);
+    const l = placeLists(manhattan, [manhattan, brooklyn, sf]);
+    expect(l.kind).toBe("nearby");
+    if (l.kind !== "nearby") return;
+    expect(l.near.map((x) => x.place.id)).toEqual(["Brooklyn"]);
+    expect(l.hackers).toBe(3);
   });
-  it("is symmetric for precise places and doesn't chain", () => {
-    expect(nearby(sf, [oakland, sanJose]).near.map((x) => x.place.id)).toEqual(["Oakland"]);
-    expect(nearby(oakland, [sf]).near.map((x) => x.place.id)).toEqual(["San Francisco"]);
+  it("is symmetric and skips empty pages", () => {
+    expect(placeLists(sf, [oakland])).toMatchObject({ kind: "nearby", near: [{ place: { id: "Oakland" } }] });
+    expect(placeLists(oakland, [sf])).toMatchObject({ kind: "nearby", near: [{ place: { id: "San Francisco" } }] });
+    expect(placeLists(manhattan, [{ ...brooklyn, hackers: 0 }])).toMatchObject({ near: [] });
   });
-  it("skips empty pages", () => {
-    expect(nearby(manhattan, [{ ...brooklyn, hackers: 0 }]).near).toEqual([]);
+  it("keeps Nearby for an island: no chain ever names it", () => {
+    const tenerife = place("R2108882", 28.2936, -16.6214, { placeType: "island", countryCode: "es" });
+    const puerto = place("R345394", 28.4159, -16.5533, { countryCode: "es", parents: chain("R1675167", "R349030") });
+    const l = placeLists(tenerife, [tenerife, puerto]);
+    expect(l).toMatchObject({ kind: "nearby", near: [{ place: { id: "R345394" } }] });
   });
-  it("matches a province by containment, without a distance", () => {
-    // Buenos Aires province: its centre is ~90 km from the city, but its box contains it.
-    const province = place("BA province", -36.38, -60.39, { placeType: "state", bbox: [-41.04, -33.26, -63.39, -56.66] });
-    const city = place("BA city", -34.6096, -58.3888, { hackers: 5, placeType: "city" });
-    expect(isRegion(province)).toBe(true);
-    expect(nearby(city, [province])).toMatchObject({ near: [], region: [province] });
-    expect(nearby(province, [city])).toMatchObject({ near: [], region: [city] });
+});
+
+describe("inside (pages other chains name)", () => {
+  const occitanie = place("R3792883", 43.7, 2.1, { placeType: "state", countryCode: "fr", hackers: 1 });
+  const toulouse = place("R35738", 43.6, 1.44, { countryCode: "fr", hackers: 9, parents: chain("R7398", "R3792883", "R1403916") });
+  const balma = place("R35741", 43.61, 1.5, { countryCode: "fr", hackers: 2, parents: chain("R7398", "R3792883", "R1403916") });
+  const lyon = place("R120965", 45.76, 4.83, { countryCode: "fr", hackers: 5, parents: chain("R3227", "R3792486", "R1403916") });
+
+  it("lists every page whose chain names it, most hackers first, instead of Nearby", () => {
+    const l = placeLists(occitanie, [occitanie, toulouse, balma, lyon]);
+    expect(l.kind).toBe("inside");
+    if (l.kind !== "inside") return;
+    expect(l.groups).toHaveLength(1);
+    expect(l.groups[0]!.places.map((p) => p.id)).toEqual(["R35738", "R35741"]);
+    expect(l).toMatchObject({ places: 2, hackers: 11 });
   });
-  it("uses distance for a city whatever its box (San Francisco includes the Farallons)", () => {
-    const sfWide = { ...sf, placeType: "city", bbox: [37.64, 37.93, -123.17, -122.28] as [number, number, number, number] };
-    const missionBay = place("Mission Bay", 37.7706, -122.3915, { placeType: "quarter" });
-    expect(isRegion(sfWide)).toBe(false);
-    expect(nearby(sfWide, [missionBay]).near.map((x) => x.place.id)).toEqual(["Mission Bay"]);
+  it("matches a country by its code (the chain's country row has no id)", () => {
+    const france = place("R2202162", 46.6, 2.2, { placeType: "country", countryCode: "fr", hackers: 1 });
+    const l = placeLists(france, [france, toulouse, lyon]);
+    expect(l).toMatchObject({ kind: "inside", places: 2, hackers: 14 });
   });
-  it("falls back to distance for a region whose box is useless (Tokyo's spans remote islands)", () => {
-    const tokyo = place("Tokyo", 35.6769, 139.7639, { placeType: "province", hackers: 8, bbox: [20.21, 35.9, 135.85, 154.21] });
-    const shibuya = place("Shibuya", 35.6637, 139.6977);
-    const nagoya = place("Nagoya", 35.1815, 136.9066);
-    expect(isRegion(tokyo)).toBe(false);
-    expect(nearby(tokyo, [shibuya, nagoya]).near.map((x) => x.place.id)).toEqual(["Shibuya"]);
+  it("shows the containers a page sits in, nearest first, country last", () => {
+    const france = place("R2202162", 46.6, 2.2, { placeType: "country", countryCode: "fr", hackers: 1 });
+    const l = placeLists(toulouse, [toulouse, occitanie, france, balma]);
+    expect(l.partOf.map((p) => p.id)).toEqual(["R3792883", "R2202162"]);
+    // Nearby leaves out what is already listed as a container.
+    expect(l).toMatchObject({ kind: "nearby", near: [{ place: { id: "R35741" } }] });
   });
-  it("ignores antimeridian-spanning boxes", () => {
-    const us = place("United States", 39.78, -100.45, { placeType: "country", bbox: [-14.76, 71.54, -180, 180] });
-    expect(isRegion(us)).toBe(false);
-    expect(nearby(us, [brooklyn]).region).toEqual([]);
+  it("groups a long list by the next area down, the biggest group first", () => {
+    const de = place("R51477", 51, 10, { placeType: "country", countryCode: "de", hackers: 3 });
+    const bavaria = place("R2145268", 48.9, 11.4, { placeType: "state", countryCode: "de", hackers: 1, parents: [] });
+    const towns = Array.from({ length: GROUP_OVER + 1 }, (_, i) =>
+      place(`T${i}`, 48, 11, {
+        countryCode: "de", hackers: i < 4 ? 1 : 2,
+        parents: i < 4 ? chain("Rx", "R2145268") : [{ id: "R62422", name: "Berlin" }],
+      }),
+    );
+    const l = placeLists(de, [de, bavaria, ...towns]);
+    expect(l.kind).toBe("inside");
+    if (l.kind !== "inside") return;
+    expect(l.groups.map((g) => [g.area?.id, g.area?.name, g.places.length, g.hackers])).toEqual([
+      ["R62422", "Berlin", 9, 18],
+      ["R2145268", "R2145268", 5, 5], // named after the Bavaria page, which heads its own group
+    ]);
   });
 });
 
