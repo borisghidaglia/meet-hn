@@ -1,0 +1,489 @@
+{
+ "about": "Old ids that led to a 404 (Nov 2026 audit): the 118 from stored 2024 bios, plus 2 coordinate ids from old backup tables whose place has a page. `to` may itself redirect; the script follows it to the live page. Left out: the 3 ids found only in live profiles edited to a new place (not ours to redirect), and the old-table coordinate id 31.84732645,35.151215598385406 (An Nabi Samwil, near Jerusalem), which no page covers: like any coordinate id with no page, it opens the map on its spot.",
+ "redirects": {
+  "us-Rockford": {
+   "to": "R127020",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Palo-Alto": {
+   "to": "R1544955",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Champaign": {
+   "to": "R126114",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "eg-Cairo": {
+   "to": "R5466227",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "pl-Dąbrowa-Górnicza": {
+   "to": "R2251893",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Tempe": {
+   "to": "R110833",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Boise": {
+   "to": "R121360",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "tr-Ataşehir": {
+   "to": "R1276672",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "nl-Delft": {
+   "to": "R271202",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "cn-Changsha": {
+   "to": "N244077026",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Kirkland": {
+   "to": "R237356",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Omaha": {
+   "to": "R169759",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "de-Stralsund": {
+   "to": "R26225",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "cy-Paphos": {
+   "to": "R533386",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "fr-Pégomas": {
+   "to": "R92553",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Sioux-Falls": {
+   "to": "R194968",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Fort-Worth": {
+   "to": "R115274",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "sk-Michalovce": {
+   "to": "R2386541",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Woodinville": {
+   "to": "R237387",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Delhi": {
+   "to": "R128565",
+   "why": "not cut off: the bio says us-Delhi, and its user is on Delhi, Iowa today"
+  },
+  "us-New-Orleans": {
+   "to": "R131885",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "th-Bangkok": {
+   "to": "R92277",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "do-Samana": {
+   "to": "R7386746",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "np-Lalitpur": {
+   "to": "N723880699",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "gb-West-Calder": {
+   "to": "N347358702",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Winston-Salem": {
+   "to": "R180101",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "nl-The-Hague": {
+   "to": "R192736",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "de-Duisburg": {
+   "to": "R62456",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "co-Medellín": {
+   "to": "R3541280",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "ve-Caracas": {
+   "to": "R11219583",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "gb-Dunfermline": {
+   "to": "R14164364",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "jp-Tokushima": {
+   "to": "R4058068",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "ru-Krasnoyarsk": {
+   "to": "R1430616",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "by-Homyel": {
+   "to": "R163244",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "ir-Tehran": {
+   "to": "R6663864",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "de-Straubing": {
+   "to": "N46902829",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "pt-Funchal": {
+   "to": "R8421413",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Salinas": {
+   "to": "R112339",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "nl-Breda": {
+   "to": "R2712700",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Tampa": {
+   "to": "R1216849",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "bg-Bansko": {
+   "to": "R21387786",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "ua-Kamianske": {
+   "to": "R2238215",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Iowa": {
+   "to": "R128462",
+   "why": "link cut off at a space in the bio (\"us-Iowa City\"); its user is on this page today"
+  },
+  "au-Ballina-Shire-Council": {
+   "to": "R6069684",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "fr-Pau": {
+   "to": "R162431",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "cn-Guangzhou": {
+   "to": "R3287346",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Carson": {
+   "to": "R3503685",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "cy-Paphos-Municipality": {
+   "to": "R533386",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "be-Ghent": {
+   "to": "R897671",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "pl-Gdańsk": {
+   "to": "R1553098",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "no-Trondheim": {
+   "to": "R10143487",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "fi-Jyväskylä": {
+   "to": "R569407",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Winona": {
+   "to": "R137560",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Detroit-Lakes": {
+   "to": "R137487",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Bentonville": {
+   "to": "R111561",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "cn-Nanchang": {
+   "to": "28.687547,115.8540042",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "jp-Saitama": {
+   "to": "R1767047",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-McAllen": {
+   "to": "R113786",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "si-Ljubljana": {
+   "to": "N6968827",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "kh-Phnom": {
+   "to": "N560229438",
+   "why": "link cut off at a space in the bio (\"kh-Phnom Penh\"); its user is on this page today"
+  },
+  "ro-Brasov": {
+   "to": "R10367676",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Hagerstown": {
+   "to": "R133712",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Ossining": {
+   "to": "R3306086",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "pe-Lima-Metropolitan-Area": {
+   "to": "R1944756",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "es-Seville": {
+   "to": "R342563",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "id-Denpasar": {
+   "to": "R7789828",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "de-Trier": {
+   "to": "R172679",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "br-Jaraguá-do-Sul": {
+   "to": "R296625",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "dk-Elsinore": {
+   "to": "N21040320",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "cn-Hong-Kong-Island": {
+   "to": "22.2790146,114.1724833",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "br-Joinville": {
+   "to": "R296650",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "ee-Tartu": {
+   "to": "58.3801207,26.72245",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "br-Ipatinga": {
+   "to": "R314741",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Long-Beach": {
+   "to": "R112100",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Albuquerque": {
+   "to": "R171262",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-West-Hollywood": {
+   "to": "R3503616",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "fr-Lille)": {
+   "to": "R58404",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "np-Kathmandu": {
+   "to": "R12394677",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Town-of-Stony-Point": {
+   "to": "R3284837",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Coeur": {
+   "to": "R121259",
+   "why": "link cut off at a space in the bio (\"us-Coeur d'Alene\"); its user is on this page today"
+  },
+  "cn-Shanghai": {
+   "to": "N778910398",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "md-Chișinău": {
+   "to": "R1748490",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-West-Lafayette": {
+   "to": "R127730",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "nz-Invercargill-City": {
+   "to": "R1656388",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "de-Schorndorf": {
+   "to": "R401643",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "18.9733536,72.82810491917377": {
+   "to": "19.0785451,72.878176",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "bg-Sofia": {
+   "to": "R4283101",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-El-Cerrito": {
+   "to": "R2999143",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "ph-Urdaneta": {
+   "to": "R19056575",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "sa-Riyadh": {
+   "to": "N315358390",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "cl-Puerto-Varas": {
+   "to": "R1798888",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "de-Frankfurt": {
+   "to": "R62400",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "lt-Kaunas": {
+   "to": "R1567544",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "gb-Nuneaton-and-Bedworth": {
+   "to": "R173750",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Fremont": {
+   "to": "R111943",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "dz-Cherchell": {
+   "to": "R2312620",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "de-Wiesbaden": {
+   "to": "R62496",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Richmond": {
+   "to": "R3864712",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "ph-Manila": {
+   "to": "R103703",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "gb-City": {
+   "to": "R1920901",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "fr-Saint-Leu": {
+   "to": "R289451",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "tn-Tunis": {
+   "to": "R8896976",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "cy-Nicosia": {
+   "to": "N1893015330",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "nl-Leeuwarden": {
+   "to": "R162081",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Winters": {
+   "to": "R5651430",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "in-New": {
+   "to": "R21180662",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "es-Malaga": {
+   "to": "R340746",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "ro-Iași": {
+   "to": "R1207838",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Akron": {
+   "to": "R182644",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-Everett": {
+   "to": "R237659",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "br-Limeira": {
+   "to": "-22.5615068,-47.401766",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "de-Datteln": {
+   "to": "R63509",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-State-College": {
+   "to": "R188627",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-San-Antonio": {
+   "to": "R253556",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "us-San-Mateo": {
+   "to": "R2835017",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "nl-Rotterdam": {
+   "to": "R1411101",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "id-Canggu": {
+   "to": "-8.6494174,115.1762415",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "et-Addis-Ababa": {
+   "to": "N27565076",
+   "why": "old id in stored 2024 bios; every user who used it is on this page today"
+  },
+  "22.46129485,114.02274262387988": {
+   "to": "R20044132",
+   "why": "coordinate id from an old backup table: Yuen Long District, inside Hong Kong (Nominatim reverse)"
+  },
+  "22.2793278,114.1628131": {
+   "to": "22.2790146,114.1724833",
+   "why": "coordinate id from an old backup table: Mount Gough, Central and Western, on Hong Kong Island (Nominatim reverse)"
+  },
+  "ch-Altdorf-(UR)": {
+   "to": "R1683055",
+   "why": "bio link ch-Altdorf-(UR); only ch-Altdorf-(UR (HN cut off the closing parenthesis) had a redirect"
+  }
+ }
+}

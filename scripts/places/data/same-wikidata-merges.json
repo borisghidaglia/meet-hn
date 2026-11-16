@@ -1,0 +1,23 @@
+{
+ "about": "One-off merges of pages that share one Wikidata item (decision 9): the smaller page goes into the busier one (Shanghai: the city page into the state page, as Boris said).",
+ "merges": [
+  {
+   "from": "N778910398",
+   "to": "R913067",
+   "wikidata": "Q8686",
+   "name": "Shanghai"
+  },
+  {
+   "from": "R1376330",
+   "to": "R17483459",
+   "wikidata": "Q1489",
+   "name": "Mexico City"
+  },
+  {
+   "from": "R536780",
+   "to": "R17140517",
+   "wikidata": "Q334",
+   "name": "Singapore"
+  }
+ ]
+}

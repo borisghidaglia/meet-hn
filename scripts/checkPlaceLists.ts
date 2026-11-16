@@ -96,7 +96,7 @@ async function main() {
     for (const x of v.slice(0, 40)) console.log(`  ${x}`);
   }
   if (out)
-    writeFileSync(out, JSON.stringify({ counts, odd, pages: rows.map((r) => ({ id: r.p.id, name: r.p.name, hackers: r.p.hackers, ...r.l })) }, null, 1));
+    writeFileSync(out, JSON.stringify({ counts, odd, pages: rows.map((r) => ({ ...r.l, id: r.p.id, name: r.p.name, hackers: r.p.hackers })) }, null, 1));
 }
 
 main();

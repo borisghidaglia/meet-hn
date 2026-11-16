@@ -1,0 +1,90 @@
+# 0002 — Users choose where they land; correction over classification
+
+- Status: Accepted (not implemented yet)
+- Date: 2026-11-16
+- Builds on: [0001](0001-osm-place-identity.md)
+
+## Context
+
+Rules for which places may get their own page (cities vs regions vs streets,
+roll-ups, tiers) kept breaking on real data. Examples: Barcelona province vs
+the city, Shanghai's region and city pages, Weserstraße. Rules like these won't
+hold at planet scale.
+
+## Decisions
+
+1. **Don't restrict locations.** Users pick where they land. The site makes
+   the landing easy to understand and easy to correct. No classification rules.
+2. **Sign-up shows where you'll land.** Picking a place flies the map to it.
+   A brand-new place shows as a grey pin, unlike the orange existing ones, so
+   it is clearly new. Existing places are listed first (done).
+3. **Self-correction on place pages.** The page offers "Move here" only when
+   the username in the saved sign-up form (localStorage) is actually listed
+   on meet.hn. Otherwise it offers "Add yourself here", which also moves an
+   already-listed user (decision 4). This covers a form filled in but never
+   submitted, a shared browser, and a new device. Approved by Boris on
+   2026-11-16. "Move here" opens sign-up with this place
+   pre-filled, clearly flagged as changed. It also makes plain that the move
+   only happens once they update the link in their HN profile; nothing
+   implies it is done before then. Boris's HN posts are when people return
+   to fix it.
+4. **Signing up again moves, never duplicates.** One user row; the old page
+   −1, the new page +1.
+5. **Merge only provable same-place duplicates:** the same Wikidata item or
+   the same OSM object (e.g. Shanghai). A different place the user picked,
+   like Barcelona province, stays; users can move themselves.
+6. **Empty places are not deleted.** Each becomes a redirect to the map,
+   centred on its spot. If someone signs up there later, the page comes back.
+7. **Perfect backward compatibility for links.** Every old link in any
+   profile lands on the right live OSM page in one hop; nothing ever 404s.
+   Old pages keep the level the user picked (Chelsea stays Chelsea,
+   Weserstraße stays the street).
+8. **Hard invariant: a page's hacker count is never negative.** It is
+   enforced in code and in data:
+   - Every decrement is guarded. It is conditional on the page existing and
+     on `hackers > 0`. It never creates a row and never goes below 0.
+   - A sign-up or move reads the user straight from the database, not the
+     cache.
+   - It writes the user row and both counts in one all-or-nothing
+     transaction: the user row conditional on the cityId just read, the old
+     page −1 only if that page exists, the new page +1.
+   - A double submit or a stale read then fails cleanly instead of
+     miscounting.
+   - Data checks (smoke checks, migrations) treat a negative or phantom
+     count as an error.
+9. **Keep the same-tier check in the sign-up Wikidata rule** (in
+   `app/_lib/resolvePlace.ts`) as it is. Future sign-ups get no automatic
+   region↔city joins: users pick, and can move themselves (decision 1).
+   - The one exception is a one-time merge of the 3 checked same-Wikidata
+     groups: Shanghai (Q8686), Mexico City (Q1489) and Singapore (Q334).
+   - It runs as a one-off script, applied later with Boris's OK.
+   - Barcelona province stays.
+10. **Continents are excluded from the sign-up search results** (OSM
+    `place=continent`). The one existing continent page today is Antarctica
+    (N36966060, 0 hackers). Being empty, it falls under decision 6.
+11. **The "inside" list versus Nearby.**
+    - A page shows the "inside" list (everything inside it, most hackers
+      first) only when other pages' OSM parent chains name it. Countries are
+      matched by country code, because the chain's country row has no ID.
+    - Every other page keeps the normal 25 km Nearby. That includes islands
+      like Tenerife, which never appear in anyone's chain: they are treated
+      like settlements, with no map link and no "inside" list.
+    - No classification is needed: whether a page "contains" others comes
+      from the data.
+12. **Converting old IDs never moves anyone.** A user is only upgraded to the
+    new OSM ID of the same place they picked: same name, same spot.
+    - All 70 users on the 54 old-ID pages were checked against OSM on the
+      local copy (2026-11-16). 45 of the 46 pages with users keep the exact
+      same name; the one change is postcode SK13 1EF → Padfield, the village
+      it is in.
+    - Kerobokan, Bali (1 user) stays on the "Kerobokan" page (R17841136),
+      even though the old pin sits 1.5 km away in neighbouring Kerobokan Kaja
+      (R17841137). The user picked "Kerobokan"; it is not switched.
+
+## Consequences
+
+- The same-tier check in `app/_lib/resolvePlace.ts` (wikidata rule) is what
+  kept Shanghai, Mexico City and Singapore split. It stays (decision 9). Those
+  three are fixed once by a one-off script, not by changing the rule.
+- Any code path that changes a page's count must handle a page that went
+  empty (decision 6) or no longer exists.

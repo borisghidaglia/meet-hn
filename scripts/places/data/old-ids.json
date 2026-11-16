@@ -1,0 +1,715 @@
+{
+ "about": "The 54 pages still on pre-OSM ids (Nov 2026 audit), each with the OSM object of the SAME place its users picked (docs/adr/0002, decisions 7 and 12). create: the new page; the name users picked is kept, except the postcode SK13 1EF, named Padfield. mergeInto: an OSM page for that place already exists. Kerobokan stays R17841136 (Boris, 2026-11-16).",
+ "targets": {
+  "-15.7934036,-47.8823172": {
+   "to": "N34567423",
+   "oldName": "Brasília",
+   "create": {
+    "name": "Brasília",
+    "fullName": "Brasília, Plano Piloto, Distrito Federal, Brasil",
+    "country": "Brazil",
+    "countryCode": "br",
+    "lat": -15.7939869,
+    "lon": -47.8828,
+    "placeType": "city",
+    "state": "Distrito Federal",
+    "wikidata": "Q2844"
+   }
+  },
+  "-20.5381768,-47.4009795": {
+   "to": "R298530",
+   "oldName": "Franca",
+   "create": {
+    "name": "Franca",
+    "fullName": "Franca, Região Imediata de Franca, Região Geográfica Intermediária de Ribeirão Preto, São Paulo, Southeast Region, Brazil",
+    "country": "Brazil",
+    "countryCode": "br",
+    "lat": -20.5381768,
+    "lon": -47.4009795,
+    "placeType": "city",
+    "state": "São Paulo",
+    "wikidata": "Q504587"
+   }
+  },
+  "-22.5615068,-47.401766": {
+   "to": "R5684908",
+   "oldName": "Limeira",
+   "create": {
+    "name": "Limeira",
+    "fullName": "Limeira, Limeira, São Paulo, Brasil",
+    "country": "Brazil",
+    "countryCode": "br",
+    "lat": -22.5615068,
+    "lon": -47.401766,
+    "placeType": "city",
+    "state": "São Paulo",
+    "wikidata": "Q841241"
+   }
+  },
+  "-22.9056391,-47.059564": {
+   "to": "R298227",
+   "oldName": "Campinas",
+   "create": {
+    "name": "Campinas",
+    "fullName": "Campinas, São Paulo, Brasil",
+    "country": "Brazil",
+    "countryCode": "br",
+    "lat": -22.9056391,
+    "lon": -47.059564,
+    "placeType": "municipality",
+    "state": "São Paulo",
+    "wikidata": "Q171617"
+   }
+  },
+  "-23.0908356,-47.2180677": {
+   "to": "R298256",
+   "oldName": "Indaiatuba",
+   "create": {
+    "name": "Indaiatuba",
+    "fullName": "Indaiatuba, São Paulo, Brasil",
+    "country": "Brazil",
+    "countryCode": "br",
+    "lat": -23.0908356,
+    "lon": -47.2180677,
+    "placeType": "city",
+    "state": "São Paulo",
+    "wikidata": "Q616650"
+   }
+  },
+  "-28.0023731,153.4145987": {
+   "to": "N145620822",
+   "oldName": "Gold Coast City",
+   "create": {
+    "name": "Gold Coast City",
+    "fullName": "Gold Coast City, Queensland, Australia",
+    "country": "Australia",
+    "countryCode": "au",
+    "lat": -28.0023731,
+    "lon": 153.4145987,
+    "placeType": "city",
+    "state": "Queensland",
+    "wikidata": "Q140075"
+   }
+  },
+  "-33.4377756,-70.6504502": {
+   "to": "N50016356",
+   "oldName": "Santiago",
+   "create": {
+    "name": "Santiago",
+    "fullName": "Santiago, Provincia de Santiago, Región Metropolitana de Santiago, Chile",
+    "country": "Chile",
+    "countryCode": "cl",
+    "lat": -33.4376995,
+    "lon": -70.6510671,
+    "placeType": "city",
+    "state": "Región Metropolitana de Santiago",
+    "wikidata": "Q2887"
+   }
+  },
+  "-34.7870930,-68.4381868": {
+   "to": "R153540",
+   "oldName": "Mendoza",
+   "create": {
+    "name": "Mendoza",
+    "fullName": "Mendoza, Argentina",
+    "country": "Argentina",
+    "countryCode": "ar",
+    "lat": -34.5970325,
+    "lon": -68.7304797,
+    "placeType": "state",
+    "state": "Mendoza",
+    "wikidata": "Q44797"
+   }
+  },
+  "-36.5412811,174.5506104914412": {
+   "to": "R2094141",
+   "oldName": "Auckland",
+   "create": {
+    "name": "Auckland",
+    "fullName": "Auckland, New Zealand",
+    "country": "New Zealand",
+    "countryCode": "nz",
+    "lat": -36.5412811,
+    "lon": 174.5506105,
+    "placeType": "state",
+    "state": "Auckland",
+    "wikidata": "Q726917"
+   }
+  },
+  "-8.6494174,115.1762415": {
+   "to": "R17841136",
+   "oldName": "Kerobokan",
+   "create": {
+    "name": "Kerobokan",
+    "fullName": "Kerobokan, Badung, Bali, Indonesia",
+    "country": "Indonesia",
+    "countryCode": "id",
+    "lat": -8.6526514,
+    "lon": 115.1625665,
+    "placeType": "suburb",
+    "state": "Bali",
+    "wikidata": "Q1011928"
+   }
+  },
+  "-8.6831728,115.2564626": {
+   "to": "R20447277",
+   "oldName": "Sanur",
+   "create": {
+    "name": "Sanur",
+    "fullName": "Sanur, South Denpasar, Denpasar, Bali, Lesser Sunda Islands, 80030, Indonesia",
+    "country": "Indonesia",
+    "countryCode": "id",
+    "lat": -8.6946473,
+    "lon": 115.2605838,
+    "placeType": "suburb",
+    "state": "Bali",
+    "wikidata": "Q19739056"
+   }
+  },
+  "14.6113732,-60.9620777": {
+   "to": "R1891495",
+   "oldName": "Martinique",
+   "create": {
+    "name": "Martinique",
+    "fullName": "Martinique, France",
+    "country": "France",
+    "countryCode": "fr",
+    "lat": 14.6113732,
+    "lon": -60.9620777,
+    "placeType": "state",
+    "wikidata": "Q17054"
+   }
+  },
+  "16.7967129,96.1609916": {
+   "to": "R6004094",
+   "oldName": "Yangon",
+   "create": {
+    "name": "Yangon",
+    "fullName": "Yangon, ရန်ကုန်တိုင်းဒေသကြီး, မြန်မာ",
+    "country": "Myanmar",
+    "countryCode": "mm",
+    "lat": 16.7967129,
+    "lon": 96.1609916,
+    "placeType": "city",
+    "state": "ရန်ကုန်တိုင်းဒေသကြီး",
+    "wikidata": "Q37995"
+   }
+  },
+  "17.7231276,83.3012842": {
+   "to": "N245641840",
+   "oldName": "Visakhapatnam",
+   "create": {
+    "name": "Visakhapatnam",
+    "fullName": "Visakhapatnam, Visakhapatnam District, Andhra Pradesh, India",
+    "country": "India",
+    "countryCode": "in",
+    "lat": 17.6935526,
+    "lon": 83.2921297,
+    "placeType": "city",
+    "state": "Andhra Pradesh",
+    "wikidata": "Q200016"
+   }
+  },
+  "21.1781515,106.0710078": {
+   "to": "N369487046",
+   "oldName": "Bắc Ninh",
+   "create": {
+    "name": "Bắc Ninh",
+    "fullName": "Bắc Ninh, Thành phố Bắc Ninh, Việt Nam",
+    "country": "Vietnam",
+    "countryCode": "vn",
+    "lat": 21.1781377,
+    "lon": 106.0709868,
+    "placeType": "city",
+    "state": "Thành phố Bắc Ninh",
+    "wikidata": "Q33381"
+   }
+  },
+  "22.2790146,114.1724833": {
+   "to": "R10264792",
+   "oldName": "Hong Kong Island",
+   "create": {
+    "name": "Hong Kong Island",
+    "fullName": "Hong Kong Island, 香港 Hong Kong, 中国",
+    "country": "China",
+    "countryCode": "cn",
+    "lat": 22.2534634,
+    "lon": 114.190975,
+    "placeType": "city_district",
+    "wikidata": "Q19483"
+   }
+  },
+  "28.687547,115.8540042": {
+   "to": "N244081434",
+   "oldName": "Nanchang",
+   "create": {
+    "name": "Nanchang",
+    "fullName": "Nanchang, 南昌市, 江西省, 中国",
+    "country": "China",
+    "countryCode": "cn",
+    "lat": 28.6772901,
+    "lon": 115.8997072,
+    "placeType": "city",
+    "state": "江西省",
+    "wikidata": "Q171943"
+   }
+  },
+  "3.0991919,101.7374229": {
+   "to": "R2939672",
+   "oldName": "Kuala Lumpur",
+   "create": {
+    "name": "Kuala Lumpur",
+    "fullName": "Kuala Lumpur, Malaysia",
+    "country": "Malaysia",
+    "countryCode": "my",
+    "lat": 3.1516964,
+    "lon": 101.6942371,
+    "placeType": "state",
+    "wikidata": "Q1865"
+   }
+  },
+  "35.6420125,139.6692341": {
+   "to": "R18251962",
+   "oldName": "Sangenjaya",
+   "create": {
+    "name": "Sangenjaya",
+    "fullName": "Sangenjaya, Setagaya, Tokyo, 154-0024, Japan",
+    "country": "Japan",
+    "countryCode": "jp",
+    "lat": 35.6421171,
+    "lon": 139.6687889,
+    "placeType": "quarter",
+    "wikidata": "Q11357338"
+   }
+  },
+  "35.663676,139.6976754": {
+   "to": "R1759477",
+   "oldName": "Shibuya",
+   "create": {
+    "name": "Shibuya",
+    "fullName": "Shibuya, Tokyo, Japan",
+    "country": "Japan",
+    "countryCode": "jp",
+    "lat": 35.6637109,
+    "lon": 139.6976941,
+    "placeType": "city",
+    "wikidata": "Q193638"
+   }
+  },
+  "37.0372714,22.110707": {
+   "to": "R2171629",
+   "oldName": "Municipality of Kalamata",
+   "create": {
+    "name": "Municipality of Kalamata",
+    "fullName": "Municipality of Kalamata, Περιφέρεια Πελοποννήσου, Αποκεντρωμένη Διοίκηση Πελοποννήσου, Δυτικής Ελλάδας και Ιονίου, Ελλάς",
+    "country": "Greece",
+    "countryCode": "gr",
+    "lat": 37.0978621,
+    "lon": 22.1472181,
+    "placeType": "municipality",
+    "state": "Αποκεντρωμένη Διοίκηση Πελοποννήσου, Δυτικής Ελλάδας και Ιονίου",
+    "wikidata": "Q1192028"
+   }
+  },
+  "4.6533816,-74.0836333": {
+   "to": "R7426387",
+   "oldName": "Bogota Capital District - Municipality",
+   "create": {
+    "name": "Bogota Capital District - Municipality",
+    "fullName": "Bogota Capital District - Municipality, Bogotá, Distrito Capital, Colombia",
+    "country": "Colombia",
+    "countryCode": "co",
+    "lat": 4.6533817,
+    "lon": -74.0836331,
+    "placeType": "city",
+    "state": "Bogotá, Distrito Capital",
+    "wikidata": "Q268264"
+   }
+  },
+  "40.7231009,-73.8466125": {
+   "to": "R21089477",
+   "oldName": "Forest Hills",
+   "create": {
+    "name": "Forest Hills",
+    "fullName": "Forest Hills, Queens, Queens County, New York, United States",
+    "country": "United States",
+    "countryCode": "us",
+    "lat": 40.7214147,
+    "lon": -73.8438267,
+    "placeType": "neighbourhood",
+    "state": "New York",
+    "wikidata": "Q1202211"
+   }
+  },
+  "40.7464906,-74.0015283": {
+   "to": "W399256097",
+   "oldName": "Chelsea",
+   "create": {
+    "name": "Chelsea",
+    "fullName": "Chelsea, Manhattan, New York County, New York, United States",
+    "country": "United States",
+    "countryCode": "us",
+    "lat": 40.7464906,
+    "lon": -74.0015283,
+    "placeType": "neighbourhood",
+    "state": "New York",
+    "wikidata": "Q1069129"
+   }
+  },
+  "41.8430634,-71.8795925": {
+   "to": "R11052654",
+   "oldName": "Killingly",
+   "create": {
+    "name": "Killingly",
+    "fullName": "Killingly, Northeastern Connecticut Planning Region, Connecticut, United States",
+    "country": "United States",
+    "countryCode": "us",
+    "lat": 41.8412528,
+    "lon": -71.8769337,
+    "placeType": "hamlet",
+    "state": "Connecticut",
+    "wikidata": "Q1741385"
+   }
+  },
+  "42.8465088,-2.6724025": {
+   "to": "R349011",
+   "oldName": "Álava",
+   "create": {
+    "name": "Álava",
+    "fullName": "Álava, Euskadi, España",
+    "country": "Spain",
+    "countryCode": "es",
+    "lat": 42.8440722,
+    "lon": -2.6820829,
+    "placeType": "state_district",
+    "state": "Euskadi",
+    "wikidata": "Q81801"
+   }
+  },
+  "43.9500901,5.933985831489947": {
+   "to": "R1138516",
+   "oldName": "Oraison",
+   "create": {
+    "name": "Oraison",
+    "fullName": "Oraison, Alpes-de-Haute-Provence, Provence-Alpes-Côte d'Azur, Metropolitan France, France",
+    "country": "France",
+    "countryCode": "fr",
+    "lat": 43.9166157,
+    "lon": 5.919898,
+    "placeType": "village",
+    "state": "Provence-Alpes-Côte d'Azur",
+    "wikidata": "Q501501"
+   }
+  },
+  "44.6978389,10.6304971": {
+   "to": "R43415",
+   "oldName": "Reggio nell'Emilia",
+   "create": {
+    "name": "Reggio nell'Emilia",
+    "fullName": "Reggio nell'Emilia, Reggio Emilia, Emilia-Romagna, Italia",
+    "country": "Italy",
+    "countryCode": "it",
+    "lat": 44.6978389,
+    "lon": 10.6304971,
+    "placeType": "city",
+    "state": "Emilia-Romagna",
+    "wikidata": "Q13360"
+   }
+  },
+  "48.1516988,17.1093063": {
+   "to": "R1702499",
+   "oldName": "Bratislava",
+   "create": {
+    "name": "Bratislava",
+    "fullName": "Bratislava, Region of Bratislava, Slovakia",
+    "country": "Slovakia",
+    "countryCode": "sk",
+    "lat": 48.1435026,
+    "lon": 17.1082867,
+    "placeType": "city",
+    "state": "Bratislavský kraj",
+    "wikidata": "Q1780"
+   }
+  },
+  "50.40452,4.44314": {
+   "to": "R2113725",
+   "oldName": "Charleroi",
+   "create": {
+    "name": "Charleroi",
+    "fullName": "Charleroi, Hainaut, Wallonia, 6000, Belgium",
+    "country": "Belgium",
+    "countryCode": "be",
+    "lat": 50.4116233,
+    "lon": 4.444528,
+    "placeType": "city",
+    "state": "Hainaut",
+    "wikidata": "Q81046"
+   }
+  },
+  "50.443348900000004,-4.62465658489158": {
+   "to": "R57537",
+   "oldName": "Cornwall",
+   "create": {
+    "name": "Cornwall",
+    "fullName": "Cornwall, England, United Kingdom",
+    "country": "United Kingdom",
+    "countryCode": "gb",
+    "lat": 50.4433489,
+    "lon": -4.6246566,
+    "placeType": "county",
+    "state": "England",
+    "wikidata": "Q22338583"
+   }
+  },
+  "51.453488899999996,-1.0318729593399247": {
+   "to": "R88070",
+   "oldName": "Berkshire",
+   "create": {
+    "name": "Berkshire",
+    "fullName": "Berkshire, West Berkshire, England, United Kingdom",
+    "country": "United Kingdom",
+    "countryCode": "gb",
+    "lat": 51.4534889,
+    "lon": -1.031873,
+    "placeType": "ceremonial",
+    "state": "England",
+    "wikidata": "Q23220"
+   }
+  },
+  "52.3072593,5.0420822": {
+   "to": "R15419242",
+   "oldName": "Weesp",
+   "create": {
+    "name": "Weesp",
+    "fullName": "Weesp, Amsterdam, North Holland, Netherlands",
+    "country": "Netherlands",
+    "countryCode": "nl",
+    "lat": 52.3072593,
+    "lon": 5.0420822,
+    "placeType": "town",
+    "state": "Noord-Holland",
+    "wikidata": "Q9974"
+   }
+  },
+  "52.4847334,13.4381466": {
+   "to": "W1049427644",
+   "oldName": "Weserstraße",
+   "create": {
+    "name": "Weserstraße",
+    "fullName": "Weserstraße, Donaukiez, Neukölln, Berlin, 12045, Germany",
+    "country": "Germany",
+    "countryCode": "de",
+    "lat": 52.4863342,
+    "lon": 13.4347586,
+    "placeType": "residential"
+   }
+  },
+  "53.4625600,-1.9570800": {
+   "to": "N29622790",
+   "oldName": "SK13 1EF",
+   "create": {
+    "name": "Padfield",
+    "fullName": "Padfield, East Midlands, England, United Kingdom",
+    "country": "United Kingdom",
+    "countryCode": "gb",
+    "lat": 53.4625,
+    "lon": -1.9569841,
+    "placeType": "village",
+    "state": "England",
+    "wikidata": "Q7123718"
+   }
+  },
+  "54.596391,-5.9301829": {
+   "to": "R19414244",
+   "oldName": "Belfast",
+   "create": {
+    "name": "Belfast",
+    "fullName": "Belfast, County Antrim, Northern Ireland / Tuaisceart Éireann, United Kingdom",
+    "country": "United Kingdom",
+    "countryCode": "gb",
+    "lat": 54.596391,
+    "lon": -5.9301829,
+    "placeType": "city",
+    "state": "Northern Ireland / Tuaisceart Éireann",
+    "wikidata": "Q10686"
+   }
+  },
+  "58.3801207,26.72245": {
+   "to": "R2153396",
+   "oldName": "Tartu",
+   "create": {
+    "name": "Tartu",
+    "fullName": "Tartu, Tartu linn, Tartu maakond, Eesti",
+    "country": "Estonia",
+    "countryCode": "ee",
+    "lat": 58.3779528,
+    "lon": 26.7290023,
+    "placeType": "city",
+    "wikidata": "Q13972"
+   }
+  },
+  "59.2664372,18.1330727": {
+   "to": "R5695432",
+   "oldName": "Skarpnäck",
+   "create": {
+    "name": "Skarpnäck",
+    "fullName": "Skarpnäck, Skarpnäcksgången, Bagarmossen, Skarpnäcks stadsdelsområde, Stockholm, Stockholm Municipality, Stockholm County, 128 32, Sweden",
+    "country": "Sweden",
+    "countryCode": "se",
+    "lat": 59.2657151,
+    "lon": 18.1353106,
+    "placeType": "city_district",
+    "wikidata": "Q779963"
+   }
+  },
+  "6.4499833,7.5000007": {
+   "to": "N27565107",
+   "oldName": "Enugu",
+   "create": {
+    "name": "Enugu",
+    "fullName": "Enugu, Enugu North, Enugu, Nigeria",
+    "country": "Nigeria",
+    "countryCode": "ng",
+    "lat": 6.4496519,
+    "lon": 7.5136856,
+    "placeType": "city",
+    "state": "Enugu",
+    "wikidata": "Q465022"
+   }
+  },
+  "8.8879509,76.5955013": {
+   "to": "N245582090",
+   "oldName": "Kollam",
+   "create": {
+    "name": "Kollam",
+    "fullName": "Kollam, Kollam, Kerala, India",
+    "country": "India",
+    "countryCode": "in",
+    "lat": 8.8870533,
+    "lon": 76.5906696,
+    "placeType": "city",
+    "state": "Kerala",
+    "wikidata": "Q321475"
+   }
+  },
+  "9.79685165,76.66555234902222": {
+   "to": "N715774714",
+   "oldName": "Ramapuram",
+   "create": {
+    "name": "Ramapuram",
+    "fullName": "Ramapuram, Kottayam, Kerala, India",
+    "country": "India",
+    "countryCode": "in",
+    "lat": 9.8001954,
+    "lon": 76.6621033,
+    "placeType": "village",
+    "state": "Kerala",
+    "wikidata": "Q7289030"
+   }
+  },
+  "9.9674277,76.2454436": {
+   "to": "N3862624198",
+   "oldName": "Kochi",
+   "create": {
+    "name": "Kochi",
+    "fullName": "Kochi, Ernakulam, Kerala, India",
+    "country": "India",
+    "countryCode": "in",
+    "lat": 9.9679032,
+    "lon": 76.2444378,
+    "placeType": "city",
+    "state": "Kerala",
+    "wikidata": "Q1800"
+   }
+  },
+  "au-Canberra": {
+   "to": "N21674637",
+   "oldName": "Canberra",
+   "create": {
+    "name": "Canberra",
+    "fullName": "Canberra, District of Canberra Central, Australian Capital Territory, Australia",
+    "country": "Australia",
+    "countryCode": "au",
+    "lat": -35.2975906,
+    "lon": 149.1012676,
+    "placeType": "city",
+    "state": "Australian Capital Territory",
+    "wikidata": "Q3114"
+   }
+  },
+  "fr-Louargat": {
+   "to": "R395862",
+   "oldName": "Louargat",
+   "create": {
+    "name": "Louargat",
+    "fullName": "Louargat, Côtes-d'Armor, Bretagne, France",
+    "country": "France",
+    "countryCode": "fr",
+    "lat": 48.5665253,
+    "lon": -3.3403924,
+    "placeType": "village",
+    "state": "Bretagne",
+    "wikidata": "Q1014743"
+   }
+  },
+  "im-Douglas": {
+   "to": "R1061138",
+   "oldName": "Douglas",
+   "create": {
+    "name": "Douglas",
+    "fullName": "Douglas, Middle, Isle of Man",
+    "country": "Isle of Man",
+    "countryCode": "im",
+    "lat": 54.149774,
+    "lon": -4.4779021,
+    "placeType": "city",
+    "wikidata": "Q18569"
+   }
+  },
+  "19.0785451,72.878176": {
+   "to": "N16173235",
+   "oldName": "Mumbai",
+   "mergeInto": "Mumbai"
+  },
+  "41.3233963,-96.04864114418652": {
+   "to": "R169759",
+   "oldName": "Omaha",
+   "mergeInto": "Omaha"
+  },
+  "ch-Zurich": {
+   "to": "R1682248",
+   "oldName": "Zurich",
+   "mergeInto": "Zurich"
+  },
+  "es-Barcelona": {
+   "to": "R347950",
+   "oldName": "Barcelona",
+   "mergeInto": "Barcelona"
+  },
+  "pt-Porto": {
+   "to": "R3372453",
+   "oldName": "Porto",
+   "mergeInto": "Porto"
+  },
+  "ru-Moscow": {
+   "to": "R2555133",
+   "oldName": "Moscow",
+   "mergeInto": "Moscow"
+  },
+  "ru-Saint-Petersburg": {
+   "to": "R421007",
+   "oldName": "Saint Petersburg",
+   "mergeInto": "Saint Petersburg"
+  },
+  "us-Madison": {
+   "to": "R3352040",
+   "oldName": "Madison",
+   "mergeInto": "Madison"
+  },
+  "us-Mountain-View": {
+   "to": "R1544956",
+   "oldName": "Mountain View",
+   "mergeInto": "Mountain View"
+  }
+ }
+}
