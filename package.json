@@ -10,6 +10,7 @@
     "test": "npm run test-unit run && npm run test-ui",
     "test-unit": "vitest",
     "test-ui": "playwright test",
+    "test-signup-e2e": "playwright test -c playwright.signup.config.ts",
     "script": "tsx"
   },
   "dependencies": {
