@@ -7,7 +7,7 @@ import "server-only";
 import { City } from "@/app/_db/schema";
 import { containingCity, loadDirectory, lookupOsm, placeToCity } from "@/app/_db/Place";
 import { OSM_KEY, Place } from "@/app/_lib/nominatim";
-import { isPagePlace } from "@/app/_lib/placeLevel";
+import { isContinent, isPagePlace } from "@/app/_lib/placeLevel";
 import { Resolution, resolvePlace } from "@/app/_lib/resolvePlace";
 
 export type SignUpPlan = {
@@ -27,13 +27,15 @@ export type SignUpPlan = {
 export async function planSignUp(pickId: string): Promise<SignUpPlan | null> {
   const dir = await loadDirectory();
   const base = { pickId, create: false, suspects: [], dir, matchedPageId: null };
+  const known = dir.cities.get(pickId);
+  if (known && isContinent(known)) return null; // a continent page from before (Antarctica): no sign-ups
   // Live page or redirect: no OSM call needed (also covers legacy ids).
   if (dir.cities.has(pickId)) return { ...base, pageId: pickId, resolution: "page", city: dir.cities.get(pickId)! };
   const to = dir.redirect(pickId);
-  if (to && dir.cities.has(to)) return { ...base, pageId: to, resolution: "redirect", city: dir.cities.get(to)! };
+  if (to && dir.cities.has(to) && !isContinent(dir.cities.get(to)!)) return { ...base, pageId: to, resolution: "redirect", city: dir.cities.get(to)! };
 
   const picked = await lookupOsm(pickId);
-  if (!picked) return null; // not an OSM object we can verify
+  if (!picked || isContinent(picked)) return null; // not an OSM object we can verify, or a continent
   // An address or a postcode is no page: use the city that contains it.
   const pick = isPagePlace(picked) ? picked : await containingCity(picked.lat, picked.lon);
   if (!pick || !isPagePlace(pick)) return null;

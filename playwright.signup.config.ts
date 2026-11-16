@@ -10,8 +10,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 const endpoint = process.env.E2E_DYNAMODB_ENDPOINT ?? "";
 const table = process.env.E2E_DYNAMODB_TABLE ?? "";
-if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(endpoint) || !table || /prod/i.test(table))
-  throw new Error("Set E2E_DYNAMODB_ENDPOINT to a local DynamoDB (http://localhost:<port>) and E2E_DYNAMODB_TABLE to a non-prod table.");
+if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(endpoint) || !table.endsWith("-local") || /prod|analysis/i.test(table))
+  throw new Error("Set E2E_DYNAMODB_ENDPOINT to a local DynamoDB (http://localhost:<port>) and E2E_DYNAMODB_TABLE to a local copy (<name>-local).");
 
 const PORT = Number(process.env.E2E_PORT ?? 3200);
 const hnDir = path.resolve("test-results/signup-e2e-hn");
@@ -34,6 +34,7 @@ export default defineConfig({
     // Explicit values win over .env.local: the server can only reach the
     // local table, and has no real AWS or Telegram credentials.
     env: {
+      LOCAL_ONLY: "1", // app/_db/Client.ts refuses anything but a local table
       DYNAMODB_ENDPOINT: endpoint,
       DYNAMODB_TABLE: table,
       AWS_ACCESS_KEY_ID: "local",

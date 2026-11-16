@@ -111,3 +111,10 @@
 [data-interests="on"] .user-tags {
   display: flex;
 }
+
+/* The map's pin for a sign-up pick with no page yet (components/
+   MapContainer.tsx): the logo in grey, unlike the orange existing places. */
+.new-place-pin {
+  filter: grayscale(1);
+  opacity: 0.85;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { toPlace } from "./nominatim";
-import { isPagePlace } from "./placeLevel";
+import { isContinent, isPagePlace } from "./placeLevel";
 
 // Nominatim jsonv2 results, trimmed to the fields toPlace reads.
 const result = (o: Record<string, unknown>) =>
@@ -34,5 +34,13 @@ describe("isPagePlace", () => {
     expect(isPagePlace(result({ name: "Bern", display_name: "Bern, Switzerland" }))).toBe(true);
     expect(isPagePlace(result({ name: "", display_name: "" }))).toBe(false);
     expect(isPagePlace(result({ name: "06511", display_name: "06511, New Haven, United States" }))).toBe(false);
+  });
+});
+
+describe("isContinent", () => {
+  it("knows a continent by its OSM place type", () => {
+    expect(isContinent(result({ osm_type: "node", name: "Europe", display_name: "Europe", category: "place", type: "continent", addresstype: "continent" }))).toBe(true);
+    expect(isContinent({ placeType: "continent" })).toBe(true);
+    expect(isContinent(result({ name: "Bern", display_name: "Bern, Switzerland", category: "boundary", type: "administrative", addresstype: "city" }))).toBe(false);
   });
 });

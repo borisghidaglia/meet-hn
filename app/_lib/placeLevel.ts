@@ -36,3 +36,8 @@ export const isPagePlace = (p: Place) =>
   !NUMERIC_NAME.test(p.name.trim()) &&
   p.placeType !== "postcode" &&
   (p.category === undefined || p.type === undefined || (isPlaceLevel(p.category, p.type) && p.type !== "postcode"));
+
+// A continent is no place to live in (docs/adr/0002 decision 10): the search
+// leaves it out, and a sign-up naming one is refused rather than rolled up to
+// whatever city lies under its centre.
+export const isContinent = (p: Pick<Place, "placeType" | "type">) => p.placeType === "continent" || p.type === "continent";

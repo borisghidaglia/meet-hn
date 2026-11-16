@@ -10,7 +10,7 @@ import {
   tileLayer,
 } from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { markMapReady } from "@/app/_lib/mapReady";
@@ -18,6 +18,7 @@ import {
   CITY_ZOOM,
   getCoordinatesFromRegion,
   MAP_PREVIEW_ID,
+  parseAtParam,
   REGION_ZOOM,
   TILE_URL,
   WORLD_BOUNDS,
@@ -29,11 +30,17 @@ import iconSrc from "@/public/logo.svg";
 import { MapCity } from "@/app/_lib/mapCity";
 import { cityPath } from "@/app/_lib/cityPath";
 import { useGoToCity, usePendingCity } from "@/components/PendingCity";
+import { usePickedPlace } from "@/components/PickedPlace";
 
 // Long enough to skip markers the mouse only crosses.
 const HOVER_PREFETCH_MS = 100;
 
 const maxMarkerSize = 40;
+// The grey pin of a sign-up pick with no page yet: the size of a page with a
+// few hackers, at the zoom the map flies to.
+const NEW_PLACE_PIN_SIZE = 24;
+
+type CityMarker = Marker & { hackers: number; city: MapCity };
 export default function MapContainer({
   cities,
   className,
@@ -49,6 +56,11 @@ export default function MapContainer({
   const selectedCity = cities.find((city) => city.id === selectedCityId);
   const goToCity = useGoToCity();
   const pendingCity = usePendingCity();
+  const picked = usePickedPlace();
+  const markersRef = useRef<CityMarker[]>([]);
+  // /?at=lat,lon: where an empty place's page sends its visitors. The map is
+  // client-only, so reading it here keeps the home page static.
+  const atParam = useSearchParams().get("at");
   // Answer a marker click at once: move the map and show what the marker
   // knows while the page loads (components/PendingCity.tsx). An Effect Event,
   // so the markers, bound once per city list, see the current selection.
@@ -75,8 +87,13 @@ export default function MapContainer({
     // would move it there anyway). Starting on the region first made Leaflet
     // fetch a screenful of zoom-3 tiles that were thrown away a moment later,
     // in front of the tile that is the page's LCP on mobile.
+    // The same view as the preview's (app/_lib/mapView.ts): the city, else
+    // ?at=, else the visitor's region.
     const userCoord = getCoordinatesFromRegion();
-    const cityCoords = selectedCity && getCityCoords(selectedCity);
+    const at = parseAtParam(atParam);
+    const cityCoords =
+      (selectedCity && getCityCoords(selectedCity)) ??
+      (at ? ([at.lat, at.lon] as [number, number]) : undefined);
     const mapContainer = leafletMap(mapRef.current, {
       maxBounds: new LatLngBounds(WORLD_BOUNDS),
       // Animate zooms of up to 6 levels (Leaflet's default is 4) so moving
@@ -134,10 +151,18 @@ export default function MapContainer({
       centerOn(mapContainerRef.current, selectedCityCoords);
   }, [selectedCity]);
 
+  // A later ?at= (an empty page reached by a link in the site, redirected
+  // here) moves the map too. On mount this repeats the initial view: no-op.
+  useEffect(() => {
+    const at = parseAtParam(atParam);
+    if (!at || selectedCity || !mapContainerRef.current) return;
+    centerOn(mapContainerRef.current, [at.lat, at.lon]);
+  }, [atParam, selectedCity]);
+
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
-    const markers: (Marker & { hackers: number; city: MapCity })[] = [];
+    const markers: CityMarker[] = [];
     const cityHackers = cities.map((c) => c.hackers);
     const [min, max] = [Math.min(...cityHackers), Math.max(...cityHackers)];
     for (const city of cities) {
@@ -170,6 +195,7 @@ export default function MapContainer({
       cityMarker.addTo(mapContainerRef.current);
       markers.push(Object.assign(cityMarker, { hackers: city.hackers, city }));
     }
+    markersRef.current = markers;
 
     // Prefetch a city's page as its marker is pointed at, so the click finds
     // it ready (a page this CDN region hasn't served yet takes ~400 ms to
@@ -233,8 +259,50 @@ export default function MapContainer({
       for (const marker of markers) {
         map.removeLayer(marker);
       }
+      markersRef.current = [];
     };
   }, [cities, router]);
+
+  // The sign-up form's pick (components/PickedPlace.tsx): fly there, and
+  // point at the page's marker, or drop a grey pin where no page is yet.
+  // After the markers' effect, so a new city list is re-pointed at.
+  useEffect(() => {
+    const map = mapContainerRef.current;
+    if (!map || !picked) return;
+    const existing = markersRef.current.find((m) => m.city.id === picked.id);
+    if (existing) {
+      const { lat, lng } = existing.getLatLng();
+      centerOn(map, [lat, lng]);
+      existing.openTooltip();
+      return () => {
+        existing.closeTooltip();
+      };
+    }
+    const { lat, lon } = picked;
+    if (lat === undefined || lon === undefined) return;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    centerOn(map, [lat, lon]);
+    const pin = marker([lat, lon], {
+      icon: icon({
+        iconUrl: iconSrc.src,
+        iconSize: [NEW_PLACE_PIN_SIZE, NEW_PLACE_PIN_SIZE],
+        className: "new-place-pin", // app/globals.css
+      }),
+      // Not a page yet: nothing to open, and above the other markers.
+      interactive: false,
+      keyboard: false,
+      zIndexOffset: 1000,
+    })
+      .bindTooltip(`${picked.name || "This place"}: new on meet.hn`, {
+        permanent: true,
+        direction: "top",
+        offset: [0, -NEW_PLACE_PIN_SIZE / 2],
+      })
+      .addTo(map);
+    return () => {
+      pin.remove();
+    };
+  }, [picked, cities]);
 
   return <div ref={mapRef} className={className} />;
 }

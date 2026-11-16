@@ -2,17 +2,27 @@
 
 import { useLocalStorage } from "@uidotdev/usehooks";
 import Link from "next/link";
-import { useActionState, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  useActionState,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 
 import { addUser } from "@/app/_actions/addUser";
 import { getCity } from "@/app/_actions/getCity";
 import { getUser } from "@/app/_actions/getUser";
 import { resolvePick } from "@/app/_actions/resolvePick";
-import { DbUser, FormCity } from "@/app/_db/schema";
+import { City, DbUser, FormCity } from "@/app/_db/schema";
 import { cityPath } from "@/app/_lib/cityPath";
 import { cn, debounce } from "@/app/_lib/utils";
 import { CitySelector } from "@/components/CitySelector";
 import { CopyToClipboardBtn } from "@/components/CopyToClipboardBtn";
+import { useSetPickedPlace } from "@/components/PickedPlace";
+import { SIGN_UP_FORM_KEY } from "@/components/signUpFormState";
 import {
   getBareValue,
   getSavedValue,
@@ -52,7 +62,7 @@ export function SignUpForm() {
 function SignUpFormClient() {
   // User input related state
   const [localState, saveStateToLocalStorage] = useLocalStorage(
-    "signUpFormState",
+    SIGN_UP_FORM_KEY,
     initialState,
   );
   const [username, setUsername] = useState<FormState["username"]>(
@@ -60,21 +70,66 @@ function SignUpFormClient() {
   );
   const [knowUser, setKnownUser] = useState<DbUser>();
   const [city, setCity] = useState<FormState["city"]>(localState.city);
+  // A city page's "Move here" / "Add yourself here" (components/
+  // PlaceSignUp.tsx) opens the form on /?place=<page id>, picked like any
+  // other place; a move adds &from=<the page the user is listed on>.
+  const searchParams = useSearchParams();
+  const placeParam = searchParams.get("place");
+  const fromParam = searchParams.get("from");
   // The link users paste must point at the page they will land on, which is
   // not always the OSM object they clicked (it may join an existing page).
-  const [isResolving, setIsResolving] = useState(false);
-  const handleCitySelect = async (pick: FormCity) => {
-    setCity(pick);
-    setIsResolving(true);
-    try {
-      const resolved = await resolvePick(pick.pickId ?? pick.id);
-      if (resolved) setCity(resolved);
-    } catch {
+  const [isResolving, setIsResolving] = useState(Boolean(placeParam));
+  // The map shows where the pick lands (components/PickedPlace.tsx).
+  const setPickedPlace = useSetPickedPlace();
+  useEffect(() => () => setPickedPlace(null), [setPickedPlace]);
+  // Only the latest pick's answer counts: an earlier one may land after it.
+  const latestPick = useRef<string | undefined>(undefined);
+  const resolveAndShow = (pick: FormCity) => {
+    const pickId = pick.pickId ?? pick.id;
+    latestPick.current = pickId;
+    return resolvePick(pickId)
+      .then((resolved) => {
+        if (latestPick.current !== pickId || !resolved) return;
+        setCity(resolved);
+        // A page not created yet has no spot of its own: the pick's.
+        setPickedPlace({
+          ...resolved,
+          lat: resolved.lat ?? pick.lat,
+          lon: resolved.lon ?? pick.lon,
+        });
+      })
       // Keep the pick; the server resolves it again on submit anyway.
-    } finally {
-      setIsResolving(false);
-    }
+      .catch(() => {})
+      .finally(() => {
+        if (latestPick.current === pickId) setIsResolving(false);
+      });
   };
+  const handleCitySelect = (pick: FormCity) => {
+    setCity(pick);
+    setPickedPlace(pick);
+    setIsResolving(true);
+    void resolveAndShow(pick);
+  };
+  // The page a "Move here" moves the user from, to flag the change.
+  const [movingFrom, setMovingFrom] = useState<City>();
+  const onPlaceParam = useEffectEvent(
+    (placeId: string, fromId: string | null) => {
+      void resolveAndShow({
+        id: placeId,
+        pickId: placeId,
+        name: "",
+        fullName: "",
+        hackers: 0,
+      });
+      if (fromId && fromId !== placeId)
+        getCity(fromId)
+          .then(setMovingFrom)
+          .catch(() => {});
+    },
+  );
+  useEffect(() => {
+    if (placeParam) onPlaceParam(placeParam, fromParam);
+  }, [placeParam, fromParam]);
   const [selectedSocialsNamesToValue, setSelectedSocialsNamesToValue] =
     useState<FormState["selectedSocialsNamesToValue"] | undefined>(
       localState.selectedSocialsNamesToValue,
@@ -224,6 +279,9 @@ function SignUpFormClient() {
         onSelect={handleCitySelect}
         initialValue={city?.name}
       />
+      {movingFrom && city && !isResolving && city.id !== movingFrom.id ? (
+        <MoveNotice from={movingFrom} to={city} />
+      ) : null}
 
       {/* Dropdowns */}
       <div className="flex gap-2">
@@ -411,6 +469,44 @@ function SignUpFormShell() {
         </SubmitButton>
       </div>
     </form>
+  );
+}
+
+// "Move here" opened the form: say plainly that nothing has moved yet, and
+// what moves them (decision 3, docs/adr/0002).
+function MoveNotice({ from, to }: { from: City; to: FormCity }) {
+  const link = `meet.hn${decodeURI(cityPath(to))}`;
+  const oldLink = `meet.hn${decodeURI(cityPath(from))}`;
+  const name = (c: { name: string; country?: string }) =>
+    c.country ? `${c.name}, ${c.country}` : c.name;
+  return (
+    <div
+      role="status"
+      data-testid="move-notice"
+      className="flex flex-col gap-2 rounded-sm border border-[#e15b02] bg-[#fdf0e4] px-3 py-2 text-sm"
+    >
+      <p className="font-semibold">
+        Place changed: {name(from)} → {name(to)}
+      </p>
+      <p>
+        <strong>You have not moved yet.</strong> You stay listed in{" "}
+        {name(from)} until your HN profile links to the new place and you
+        press &ldquo;Add me on the map&rdquo;:
+      </p>
+      <ol className="list-decimal space-y-1 pl-5">
+        <li>
+          In your HN profile&apos;s &ldquo;about&rdquo;, replace{" "}
+          <code className="[overflow-wrap:anywhere]">{oldLink}</code> with the new link:
+          <span className="mt-1 flex items-center gap-1 rounded-sm border border-[#aaaaa4e3] bg-[#e3e3dce3] px-2 py-1">
+            <code className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">
+              {link}
+            </code>
+            <CopyToClipboardBtn text={link} className="shrink-0 fill-black p-1" />
+          </span>
+        </li>
+        <li>Press &ldquo;Add me on the map&rdquo; below.</li>
+      </ol>
+    </div>
   );
 }
 

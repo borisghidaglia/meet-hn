@@ -1,6 +1,7 @@
 // What the sign-up search shows: places already on meet.hn first, each with
-// its count, then the other OpenStreetMap results, marked as new. Nothing is
-// filtered out: any result can be picked. The point is that people see where
+// its count, then the other OpenStreetMap results, marked as new. Only
+// continents are left out (OSM place=continent, docs/adr/0002 decision 10):
+// any other result can be picked. The point is that people see where
 // others already are (one Paris with 38 hackers, not five unlabeled Parises),
 // rather than a rule deciding what counts as a place.
 
@@ -35,7 +36,12 @@ const MAX_KNOWN = 6;
 export const fold = (s: string) =>
   s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-export function searchList<T extends OsmResult>(query: string, places: KnownPlace[], osm: T[]): SearchList<T> {
+// OSM's addresstype for a place=continent object.
+const isContinent = (type: string | undefined) => type === "continent";
+
+export function searchList<T extends OsmResult>(query: string, allPlaces: KnownPlace[], allOsm: T[]): SearchList<T> {
+  const places = allPlaces.filter((p) => !isContinent(p.placeType));
+  const osm = allOsm.filter((r) => !isContinent(r.addresstype));
   const byId = new Map(places.map((p) => [p.id, p]));
   const byWikidata = new Map<string, KnownPlace[]>();
   for (const p of places) if (p.wikidata) byWikidata.set(p.wikidata, [...(byWikidata.get(p.wikidata) ?? []), p]);

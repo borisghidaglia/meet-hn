@@ -4,7 +4,6 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
-  UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { revalidateTag, unstable_cache, updateTag } from "next/cache";
 import { cache } from "react";
@@ -79,32 +78,4 @@ export function citiesChanged() {
   updateTag(DIRECTORY_TAG);
 }
 
-export async function incrementCityHackerCount(cityId: string) {
-  const command = new UpdateCommand({
-    TableName: process.env.DYNAMODB_TABLE!,
-    Key: {
-      entityType: "CITY",
-      entityId: cityId,
-    },
-    UpdateExpression: "ADD hackers :inc",
-    ExpressionAttributeValues: {
-      ":inc": 1,
-    },
-  });
-  await docClient.send(command);
-}
-
-export async function decrementCityHackerCount(cityId: string) {
-  const command = new UpdateCommand({
-    TableName: process.env.DYNAMODB_TABLE!,
-    Key: {
-      entityType: "CITY",
-      entityId: cityId,
-    },
-    UpdateExpression: "ADD hackers :dec",
-    ExpressionAttributeValues: {
-      ":dec": -1,
-    },
-  });
-  await docClient.send(command);
-}
+// Counts change only with their user rows, in one transaction: app/_db/Membership.ts.

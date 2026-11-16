@@ -12,7 +12,7 @@ import { citiesChanged, DIRECTORY_TAG } from "@/app/_db/City";
 import { docClient } from "@/app/_db/Client";
 import { City } from "@/app/_db/schema";
 import { cityGeo } from "@/app/_lib/nearby";
-import { lookupUrl, OSM_KEY, Place, reverseCityUrl, toPlace } from "@/app/_lib/nominatim";
+import { detailsUrl, lookupUrl, OSM_KEY, parentsOf, Place, reverseCityUrl, toPlace } from "@/app/_lib/nominatim";
 import { Directory, redirectWrites } from "@/app/_lib/resolvePlace";
 
 const TABLE = () => process.env.DYNAMODB_TABLE!;
@@ -115,6 +115,21 @@ export const containingCity = unstable_cache(
   { revalidate: 60 * 60 * 24 },
 );
 
+// The areas a new page lies in (City.parents, read by the area rule). A
+// failure leaves the page without them rather than failing the sign-up; the
+// cleanup's parents step (scripts/places/cleanup.ts) fills such pages in.
+export async function osmParents(key: string): Promise<City["parents"]> {
+  if (!OSM_KEY.test(key)) return undefined;
+  try {
+    const res = await fetch(detailsUrl(key), { headers: { "User-Agent": UA } });
+    if (!res.ok) return undefined;
+    const d = await res.json();
+    return Array.isArray(d?.address) ? parentsOf(key, d) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function writeRedirect(from: string, to: string, reason: string, existing: Map<string, string>) {
   const now = Date.now();
   for (const w of redirectWrites(from, to, existing))
@@ -156,6 +171,7 @@ export async function rekeyPage(old: City, successor: Place, reason: string, red
         Item: {
           entityType: "CITY", entityId: newId,
           ...placeToCity(successor, old.createdAt),
+          ...(await withParents(newId)),
           ...(old.communityLinks ? { communityLinks: old.communityLinks } : {}),
         },
         ConditionExpression: "attribute_not_exists(entityId)",
@@ -189,6 +205,11 @@ export async function rekeyPage(old: City, successor: Place, reason: string, red
   for (const t of [encodeURIComponent(old.id), encodeURIComponent(newId), `${encodeURIComponent(old.id)}-users`, `${encodeURIComponent(newId)}-users`])
     updateTag(t);
 }
+
+export const withParents = async (key: string) => {
+  const parents = await osmParents(key);
+  return parents ? { parents } : {};
+};
 
 export async function recountHackers(cityId: string) {
   const r = await docClient.send(

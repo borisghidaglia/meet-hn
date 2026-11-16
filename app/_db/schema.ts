@@ -58,6 +58,8 @@ export type City = {
 export type CityWithoutMetadata = Omit<City, "createdAt">;
 // What the sign-up form holds: the page the pick resolved to, plus the OSM
 // object actually picked (they differ when the pick joined an existing page).
-export type FormCity = Pick<City, "id" | "name" | "fullName" | "country" | "countryCode" | "hackers"> & { pickId?: string };
+// lat/lon are client-only: where the map shows the pick (the server
+// re-resolves the pick and never reads them).
+export type FormCity = Pick<City, "id" | "name" | "fullName" | "country" | "countryCode" | "hackers"> & { pickId?: string; lat?: number; lon?: number };
 
 type CommunityLinks = { name: string; link: string };

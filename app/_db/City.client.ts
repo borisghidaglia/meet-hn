@@ -17,6 +17,8 @@ const fetchCities = cache(async (searchValue: string): Promise<PickerResult[] | 
     return [{
       id: p.id, pickId: p.id, name: p.name, fullName: p.fullName, country: p.country ?? "",
       countryCode: p.countryCode ?? "", addresstype: p.placeType ?? "", hackers: 0,
+      // For the map, which shows where the pick lands (components/PickedPlace.tsx).
+      ...(Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { lat: p.lat, lon: p.lon } : {}),
       ...(p.wikidata ? { wikidata: p.wikidata } : {}),
     }];
   });

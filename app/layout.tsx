@@ -8,6 +8,7 @@ import Header from "@/components/Header";
 import { InterestsProvider } from "@/components/Interests";
 import MapComponent from "@/components/MapComponent";
 import { PendingCity, PendingCityProvider } from "@/components/PendingCity";
+import { PickedPlaceProvider } from "@/components/PickedPlace";
 import { SITE_URL, siteOpenGraph } from "@/app/_lib/site";
 
 import "./globals.css";
@@ -49,12 +50,14 @@ export default function RootLayout({
             (main clips instead). */}
         <main className="grid overflow-x-clip md:h-dvh md:grid-cols-[max-content,1fr] md:overflow-hidden">
           <PendingCityProvider>
-            <div className="flex flex-col gap-8 p-5 md:w-[512px] md:overflow-x-hidden md:overflow-y-scroll">
-              <InterestsProvider>
-                <PendingCity header={<Header />}>{children}</PendingCity>
-              </InterestsProvider>
-            </div>
-            <MapComponent />
+            <PickedPlaceProvider>
+              <div className="flex flex-col gap-8 p-5 md:w-[512px] md:overflow-x-hidden md:overflow-y-scroll">
+                <InterestsProvider>
+                  <PendingCity header={<Header />}>{children}</PendingCity>
+                </InterestsProvider>
+              </div>
+              <MapComponent />
+            </PickedPlaceProvider>
           </PendingCityProvider>
         </main>
         {shouldInjectToolbar && <VercelToolbar />}

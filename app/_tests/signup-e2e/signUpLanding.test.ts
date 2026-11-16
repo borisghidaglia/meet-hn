@@ -150,6 +150,8 @@ test("a brand-new small town creates exactly one new page", async ({ page }) => 
     expect((await getUser(user))?.cityId).toBe(linkId);
     expect(cityDiff(before.cities, after.cities)).toEqual({ changed: [], added: [linkId], removed: [] });
     expect(after.cities.get(linkId)!.hackers).toBe(1);
+    // Its parent areas, for the area rule (app/_lib/nearby.ts).
+    expect(after.cities.get(linkId)!.parents?.length).toBeGreaterThan(0);
     expect(newKeys(before.redirects, after.redirects)).toEqual([]);
     return;
   }
@@ -199,4 +201,48 @@ test('a "new" entry that is really an existing page joins it, no duplicate', asy
   });
   // At most a pointer from the picked object to the page, never a page.
   for (const id of newKeys(before.redirects, after.redirects)) expect(after.redirects.get(id)!.to).toBe("R71525");
+});
+
+test('"Move here" moves the user: one row, old page -1, new page +1', async ({ page }) => {
+  const user = username("move");
+  await search(page, user, "Paris");
+  await page.locator("[cmdk-group]").filter({ hasText: "On meet.hn" }).locator("[cmdk-item]").first().click();
+  const first = await pasteAndSubmit(page, user);
+  const from = await first.submit();
+
+  const places = (await (await page.request.get("/places.json")).json()) as { id: string; name: string; hackers: number }[];
+  const to = places.filter((p) => p.name === "Barcelona").sort((a, b) => b.hackers - a.hackers)[0]!.id;
+  await page.goto(`/city/${to}`);
+  // The form's saved username is listed, on another page: "Move here".
+  await page.getByRole("link", { name: "Move here" }).click();
+  await expect(page.getByText("Place changed")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/not moved yet/i)).toBeVisible();
+  const second = await pasteAndSubmit(page, user);
+  expect(second.linkId).toBe(to);
+
+  const before = await snapshot();
+  const landed = await second.submit();
+  const after = await snapshot();
+
+  expect(landed).toBe(to);
+  const row = await getUser(user);
+  expect(row?.cityId).toBe(to);
+  expect(row?.createdAt).toBeLessThan(row?.updatedAt); // the same user, kept, not a new one
+  expect(cityDiff(before.cities, after.cities)).toEqual({
+    changed: [
+      { id: from, from: before.cities.get(from)!.hackers, to: before.cities.get(from)!.hackers - 1 },
+      { id: to, from: before.cities.get(to)!.hackers, to: before.cities.get(to)!.hackers + 1 },
+    ].sort((a, b) => [...after.cities.keys()].indexOf(a.id) - [...after.cities.keys()].indexOf(b.id)),
+    added: [],
+    removed: [],
+  });
+});
+
+test("an empty page sends its visitors to the map, centred on it", async ({ page }) => {
+  const cities = await all("CITY");
+  const empty = [...cities.values()].find((c) => (c.hackers ?? 0) === 0 && c.lat !== undefined);
+  test.skip(!empty, "no empty page in this copy");
+  const res = await page.request.get(`/city/${empty!.entityId}`, { maxRedirects: 0 });
+  expect(res.status()).toBe(307);
+  expect(res.headers().location).toBe(`/?at=${empty!.lat},${empty!.lon}`);
 });

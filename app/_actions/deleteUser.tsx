@@ -4,8 +4,8 @@ import { decode } from "he";
 import { updateTag } from "next/cache";
 
 import { getHnUserAboutSection } from "@/app/_actions/common/hn";
-import { citiesChanged, decrementCityHackerCount } from "@/app/_db/City";
-import { deleteUser as deleteUserFromDb, getUser } from "@/app/_db/User";
+import { citiesChanged } from "@/app/_db/City";
+import { removeSignUp } from "@/app/_db/Membership";
 import { notifyUserDeletion } from "@/app/_lib/telegram";
 
 export const deleteUser = async (
@@ -71,7 +71,9 @@ export const deleteUser = async (
 };
 
 const deleteUserAndUpdateCity = async (username: string) => {
-  const user = await getUser(username);
+  // The user row and its page's count go together, all or nothing, and the
+  // count never below 0 (app/_db/Membership.ts).
+  const user = await removeSignUp(username);
   if (!user)
     return {
       success: false,
@@ -81,12 +83,6 @@ const deleteUserAndUpdateCity = async (username: string) => {
         </p>
       ),
     };
-
-  // Delete user
-  await deleteUserFromDb(user);
-
-  // Update its city count
-  await decrementCityHackerCount(user.cityId);
 
   // Revalidates data
   citiesChanged(); // just for the hacker count...

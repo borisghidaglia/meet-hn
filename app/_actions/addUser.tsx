@@ -5,17 +5,11 @@ import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getHnUserAboutSection } from "@/app/_actions/common/hn";
-import {
-  citiesChanged,
-  decrementCityHackerCount,
-  getCity,
-  incrementCityHackerCount,
-  saveCity,
-} from "@/app/_db/City";
-import { logSuspect, rekeyPage, writeRedirect } from "@/app/_db/Place";
+import { citiesChanged, getCity, saveCity } from "@/app/_db/City";
+import { saveSignUp } from "@/app/_db/Membership";
+import { logSuspect, rekeyPage, withParents, writeRedirect } from "@/app/_db/Place";
 import { CityWithoutMetadata, FormCity, UserWithoutMetadata } from "@/app/_db/schema";
 import { planSignUp, SignUpPlan } from "@/app/_db/signUpPlan";
-import { getUser, saveUser } from "@/app/_db/User";
 import { cityPath } from "@/app/_lib/cityPath";
 import { landsOn } from "@/app/_lib/resolvePlace";
 import { notifySuspects, notifyUserAddition } from "@/app/_lib/telegram";
@@ -134,7 +128,7 @@ export const addUser = async (
 
   // Saves data to db
   await applyPlan(plan, username);
-  await saveUserAndCity(user, city, plan.rekey?.old.id);
+  await saveUserAndCity(user, city);
   // Ideally we would want something not blocking like waitUntil
   // https://vercel.com/changelog/waituntil-is-now-available-for-vercel-functions
   try {
@@ -149,7 +143,7 @@ async function applyPlan(plan: SignUpPlan, username: string) {
   if (plan.rekey) await rekeyPage(plan.rekey.old, plan.rekey.successor, plan.rekey.reason, plan.dir.redirectMap);
   if (plan.redirect) await writeRedirect(plan.redirect.from, plan.redirect.to, plan.redirect.reason, plan.dir.redirectMap);
   if (plan.create) {
-    await saveCity(plan.city).catch((e) => {
+    await saveCity({ ...plan.city, ...(await withParents(plan.city.id)) }).catch((e) => {
       if (e?.name !== "ConditionalCheckFailedException") throw e; // created meanwhile
     });
     citiesChanged();
@@ -162,59 +156,25 @@ async function applyPlan(plan: SignUpPlan, username: string) {
   }
 }
 
-async function saveUserAndCity(
-  user: UserWithoutMetadata,
-  city: CityWithoutMetadata,
-  rekeyedFrom?: string, // page id just re-keyed onto city.id (its users already moved)
-) {
-  const currentDate = Date.now();
-
+// The user and both counts in one all-or-nothing write, from the user row as
+// the table holds it now (never a cached read): see app/_db/Membership.ts.
+async function saveUserAndCity(user: UserWithoutMetadata, city: CityWithoutMetadata) {
   const existingCity = await getCity(city.id);
   if (!existingCity) {
-    await saveCity({ ...city, createdAt: currentDate }).catch((e) => {
+    await saveCity({ ...city, createdAt: Date.now() }).catch((e) => {
       // Already created by applyPlan (getCity may still serve a cached miss).
       if (e?.name !== "ConditionalCheckFailedException") throw e;
     });
   }
 
-  const cachedUser = await getUser(user.username);
-  const existingUser =
-    cachedUser && rekeyedFrom && cachedUser.cityId === rekeyedFrom
-      ? { ...cachedUser, cityId: city.id }
-      : cachedUser;
-  if (!existingUser) {
-    // creates user
-    await saveUser({ ...user, createdAt: currentDate, updatedAt: currentDate });
-    await incrementCityHackerCount(city.id);
-    // City hackers attribute changes, cache update required
-    citiesChanged(); // just for the hacker count...
-    updateTag(encodeURIComponent(city.id));
-    updateTag(encodeURIComponent(user.username));
-    updateTag(`${encodeURIComponent(city.id)}-users`);
-    return;
-  } else {
-    // updates user
-    await saveUser({ ...user, updatedAt: currentDate });
-    // User changes, cache update required
-    updateTag(encodeURIComponent(user.username));
-  }
-
-  // User exists but it does not switch cities
-  if (existingUser && existingUser.cityId == city.id) {
-    updateTag(`${encodeURIComponent(city.id)}-users`);
-    return;
-  }
-
-  // If user switches to a new city
-  await Promise.all([
-    decrementCityHackerCount(existingUser.cityId),
-    incrementCityHackerCount(city.id),
-  ]);
-
-  // Two cities are impacted, cache update required
-  citiesChanged(); // just for the hacker count...
-  updateTag(encodeURIComponent(city.id));
-  updateTag(encodeURIComponent(existingUser.cityId));
-  updateTag(`${encodeURIComponent(existingUser.cityId)}-users`);
+  const { kind, from } = await saveSignUp(user);
+  updateTag(encodeURIComponent(user.username));
   updateTag(`${encodeURIComponent(city.id)}-users`);
+  if (kind === "same") return;
+  citiesChanged(); // the hacker counts
+  updateTag(encodeURIComponent(city.id));
+  if (from) {
+    updateTag(encodeURIComponent(from));
+    updateTag(`${encodeURIComponent(from)}-users`);
+  }
 }

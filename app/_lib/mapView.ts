@@ -34,9 +34,24 @@ export function getCoordinatesFromRegion() {
   );
 }
 
+// /?at=<lat>,<lon> opens the map on that spot, at CITY_ZOOM: where an empty
+// place's page sends its visitors (docs/adr/0002 decision 6). Anything else
+// (missing, malformed, out of range) gives null: the usual first view.
+// Self-contained (no imports, nothing from this module): the preview script
+// below runs its source as is, so the two always agree.
+export function parseAtParam(value: string | null) {
+  const m = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(value || "");
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lon = Number(m[2]);
+  if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return null;
+  return { lat: lat, lon: lon };
+}
+
 export const MAP_PREVIEW_ID = "map-preview";
 // A city page puts "lat,lon" in this attribute (its HTML comes before the
-// map's), so the preview opens on the city like the map does.
+// map's), so the preview opens on the city like the map does. Elsewhere,
+// ?at= (parseAtParam) does the same.
 export const MAP_PREVIEW_CITY_ATTR = "data-map-preview-city";
 
 // Inline script that runs while the HTML is parsed, right after the empty
@@ -49,7 +64,8 @@ export const mapPreviewScript = `(function(){try{
 var el=document.getElementById(${JSON.stringify(MAP_PREVIEW_ID)});
 var W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;
 var ce=document.querySelector("[${MAP_PREVIEW_CITY_ATTR}]"),c=ce&&ce.getAttribute(${JSON.stringify(MAP_PREVIEW_CITY_ATTR)}).split(",").map(Number),z;
-if(c&&c.length===2&&isFinite(c[0])&&isFinite(c[1])){z=${CITY_ZOOM}}else{
+var A=(${parseAtParam})(new URLSearchParams(location.search).get("at"));
+if(c&&c.length===2&&isFinite(c[0])&&isFinite(c[1])){z=${CITY_ZOOM}}else if(A){c=[A.lat,A.lon];z=${CITY_ZOOM}}else{
 var R=${JSON.stringify(REGION_COORDINATES)},r=R[Intl.DateTimeFormat().resolvedOptions().timeZone.split("/")[0]]||R.Europe;
 c=[r.lat,r.lon];z=${REGION_ZOOM}}
 var S=256*Math.pow(2,z),E=6378137,d=Math.PI/180,k=0.5/(Math.PI*E);

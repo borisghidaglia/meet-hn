@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, permanentRedirect } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { Fragment } from "react";
 import { QuestionMarkCircledIcon } from "@radix-ui/react-icons";
 
@@ -19,7 +19,8 @@ import {
   Separator,
   UserGrid,
 } from "@/components/CityList";
-import { MAP_PREVIEW_CITY_ATTR } from "@/app/_lib/mapView";
+import { MAP_PREVIEW_CITY_ATTR, parseAtParam } from "@/app/_lib/mapView";
+import { PlaceSignUp } from "@/components/PlaceSignUp";
 import { Socials } from "@/components/Socials";
 import { Tag } from "@/components/Tags";
 import { ExternalLink } from "@/components/ui/ExternalLink";
@@ -40,6 +41,14 @@ export async function generateStaticParams() {
     name: citySlug(city.name) ? [citySlug(city.name)] : [],
   }));
 }
+
+const isEmpty = (city: City) => (city.hackers ?? 0) <= 0;
+// The map at a place: /?at=lat,lon (components/MapContainer.tsx), or the
+// plain map for a page without coordinates.
+const mapAt = (city: City) => {
+  const g = cityGeo(city);
+  return g && Number.isFinite(g.lat) && Number.isFinite(g.lon) ? `/?at=${g.lat},${g.lon}` : "/";
+};
 
 // "Paris, France", as the count bar names it.
 const placeName = (city: City) =>
@@ -80,12 +89,21 @@ export default async function CityPage({
   const selectedCity = await getCity(decode(id));
   if (selectedCity === undefined) {
     // Merged or re-keyed page: old links (pasted in HN profiles) keep
-    // working, in one hop to the page's own URL.
+    // working, in one hop to the page's own URL (or the map, if it's empty).
     const to = await getRedirect(decode(id));
     const target = to === undefined ? undefined : await getCity(to);
-    if (target) permanentRedirect(cityPath(target));
+    if (target) {
+      if (isEmpty(target)) redirect(mapAt(target));
+      permanentRedirect(cityPath(target));
+    }
+    // An old coordinate id ("lat,lon") no page covers: the map at that spot.
+    const at = parseAtParam(decode(id));
+    if (at) redirect(`/?at=${at.lat},${at.lon}`);
     return notFound();
   }
+  // Nobody here (any more): the map, centred on the place. Temporary, since
+  // the page comes back with the next sign-up (docs/adr/0002 decision 6).
+  if (isEmpty(selectedCity)) redirect(mapAt(selectedCity));
   // A bare id, or an old or misspelled name.
   if ((name ?? []).map(decode).join("/") !== citySlug(selectedCity.name)) {
     permanentRedirect(cityPath(selectedCity));
@@ -110,6 +128,7 @@ export default async function CityPage({
           hackers={selectedCity.hackers}
           place={placeName(selectedCity)}
         />
+        <PlaceSignUp placeId={selectedCity.id} />
         {selectedCity.communityLinks === undefined ? null : (
           <>
             <div className="mt-2 flex items-center gap-2">

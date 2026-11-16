@@ -47,6 +47,17 @@ describe("searchList", () => {
     const l = searchList("Germany", places, [O({ id: "R51477", name: "Germany", addresstype: "country" })]);
     expect(ids(l.fresh)).toEqual(["R51477"]);
   });
+
+  it("leaves continents out, new or already a page", () => {
+    const withAntarctica = [...places, K({ id: "N36966060", name: "Antarctica", hackers: 0, placeType: "continent" })];
+    const osm = [
+      O({ id: "N36966060", name: "Antarctica", addresstype: "continent" }),
+      O({ id: "N2", name: "Europe", addresstype: "continent" }),
+      O({ id: "R3", name: "Antarctica", fullName: "Antarctica (country)", addresstype: "country" }),
+    ];
+    expect(searchList("Antarctica", withAntarctica, osm)).toEqual({ known: [], fresh: [osm[2]] });
+    expect(searchList("Europe", places, osm.slice(1, 2)).fresh).toEqual([]);
+  });
 });
 
 describe("fold", () => {

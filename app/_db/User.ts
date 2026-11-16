@@ -1,11 +1,6 @@
 import "server-only";
 
-import {
-  DeleteCommand,
-  GetCommand,
-  PutCommand,
-  QueryCommand,
-} from "@aws-sdk/lib-dynamodb";
+import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
@@ -33,34 +28,7 @@ export const getUser = cache((username: string) =>
   )(username),
 );
 
-export const saveUser = async (
-  user: Omit<DbUser, "createdAt"> & { createdAt?: number },
-) => {
-  const command = new PutCommand({
-    TableName: process.env.DYNAMODB_TABLE!,
-    Item: {
-      entityType: "USER",
-      entityId: user.username,
-      ...user,
-    },
-  });
-
-  const response = await docClient.send(command);
-  return response;
-};
-
-export const deleteUser = async (user: DbUser) => {
-  const command = new DeleteCommand({
-    TableName: process.env.DYNAMODB_TABLE!,
-    Key: {
-      entityType: "USER",
-      entityId: user.username,
-    },
-  });
-
-  const response = await docClient.send(command);
-  return response;
-};
+// Users are written with their page counts, in one transaction: app/_db/Membership.ts.
 
 export const getUsers = cache((cityId: string) =>
   unstable_cache(
