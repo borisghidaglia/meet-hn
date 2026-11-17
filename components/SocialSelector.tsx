@@ -53,7 +53,6 @@ export function SocialSelector({
         className="w-[var(--radix-popover-trigger-width)] p-0"
       >
         <SocialSelectorList
-          className="border-0"
           onSelect={onSocialSelected}
           socials={socials}
           selectedSocialsNames={selectedSocialsNames}
