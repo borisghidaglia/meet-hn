@@ -3,7 +3,6 @@
 import { CaretSortIcon, CheckIcon } from "@radix-ui/react-icons";
 import { useState } from "react";
 
-import { useMediaQuery } from "@/app/_hooks/useMediaQuery";
 import { cn } from "@/app/_lib/utils";
 import { Social } from "@/components/Socials";
 import { Button } from "@/components/ui/button";
@@ -15,13 +14,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -41,36 +33,11 @@ export function SocialSelector({
   onSocialSelected: (name: Social["name"]) => any;
 }) {
   const [open, setOpen] = useState(false);
-  const isDesktop = useMediaQuery("(min-width: 768px)");
-
-  if (isDesktop)
-    return (
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            disabled={disabled}
-            variant="outline"
-            role="combobox"
-            className="w-full justify-between border-[#aaaaa4e3] bg-transparent font-normal text-muted-foreground"
-          >
-            Add Socials...
-            <CaretSortIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[200px] p-0">
-          <SocialSelectorList
-            className="border-0"
-            onSelect={onSocialSelected}
-            socials={socials}
-            selectedSocialsNames={selectedSocialsNames}
-          />
-        </PopoverContent>
-      </Popover>
-    );
-
+  // A dropdown exactly as wide as its button, on phones too (a phone used to
+  // get a bottom sheet as wide as the screen).
   return (
-    <Drawer open={open} onOpenChange={setOpen}>
-      <DrawerTrigger asChild>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <Button
           disabled={disabled}
           variant="outline"
@@ -80,20 +47,19 @@ export function SocialSelector({
           Add Socials...
           <CaretSortIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
-      </DrawerTrigger>
-      <DrawerContent className="z-[9999] border-t-0 bg-[#f6f6ef]">
-        <DrawerDescription className="hidden">Add socials</DrawerDescription>
-        <DrawerTitle className="hidden">Add socials</DrawerTitle>
-        <div className="mt-2">
-          <SocialSelectorList
-            className="border-0"
-            onSelect={onSocialSelected}
-            socials={socials}
-            selectedSocialsNames={selectedSocialsNames}
-          />
-        </div>
-      </DrawerContent>
-    </Drawer>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-[var(--radix-popover-trigger-width)] p-0"
+      >
+        <SocialSelectorList
+          className="border-0"
+          onSelect={onSocialSelected}
+          socials={socials}
+          selectedSocialsNames={selectedSocialsNames}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 

@@ -3,7 +3,6 @@
 import { CaretSortIcon, CheckIcon } from "@radix-ui/react-icons";
 import { useState } from "react";
 
-import { useMediaQuery } from "@/app/_hooks/useMediaQuery";
 import { cn } from "@/app/_lib/utils";
 import { supportedTags } from "@/components/Tags";
 import { Button } from "@/components/ui/button";
@@ -15,13 +14,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
 import {
   Popover,
   PopoverContent,
@@ -38,34 +30,11 @@ export function TagSelector({
   onTagSelected: (tag: string) => any;
 }) {
   const [open, setOpen] = useState(false);
-  const isDesktop = useMediaQuery("(min-width: 768px)");
-
-  if (isDesktop)
-    return (
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            disabled={disabled}
-            variant="outline"
-            role="combobox"
-            className="w-full justify-between border-[#aaaaa4e3] bg-transparent font-normal text-muted-foreground"
-          >
-            Add Interests...
-            <CaretSortIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[200px] p-0">
-          <TagSelectorList
-            selectedTags={selectedTags}
-            onSelect={onTagSelected}
-          />
-        </PopoverContent>
-      </Popover>
-    );
-
+  // A dropdown exactly as wide as its button, on phones too (a phone used to
+  // get a bottom sheet as wide as the screen).
   return (
-    <Drawer open={open} onOpenChange={setOpen}>
-      <DrawerTrigger asChild>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <Button
           disabled={disabled}
           variant="outline"
@@ -75,19 +44,14 @@ export function TagSelector({
           Add Interests...
           <CaretSortIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
-      </DrawerTrigger>
-      <DrawerContent className="z-[9999] border-t-0 bg-[#f6f6ef]">
-        <DrawerDescription className="hidden">Add interests</DrawerDescription>
-        <DrawerTitle className="hidden">Add interests</DrawerTitle>
-        <div className="mt-2">
-          <TagSelectorList
-            className="border-0"
-            selectedTags={selectedTags}
-            onSelect={onTagSelected}
-          />
-        </div>
-      </DrawerContent>
-    </Drawer>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-[var(--radix-popover-trigger-width)] p-0"
+      >
+        <TagSelectorList selectedTags={selectedTags} onSelect={onTagSelected} />
+      </PopoverContent>
+    </Popover>
   );
 }
 
