@@ -2,19 +2,24 @@
 // Pages are never merged for being close (only true duplicates merge, see
 // docs/adr/0001-osm-place-identity.md); nearness and containment are shown.
 //
-// - NEAREST: one list of at most LIST_ROWS places, on every page. First the
-//   pages inside this one (other pages' OSM parent chains name it; a country
-//   by country code, since the chain's country row carries no OSM id), most
-//   hackers first. Then, in the rows left, the nearest other pages, closest
-//   first, each with its distance. No radius and no switch: a big area fills
-//   the list from inside (Germany), a city gets its neighbours (San Francisco
-//   → Oakland), a page with nothing near still gets its nearest.
+// - NEAREST: one list of at most LIST_ROWS places. First the places inside
+//   this one, most hackers first: pages whose OSM parent chain names it (a
+//   country: pages with its country code, since the chain's country row has
+//   no OSM id), and pages whose pin is inside this page's outline and whose
+//   own outline, if they have one, fits inside it. Then, in the rows left,
+//   the other places within REACH_KM, closest first, each with its distance:
+//   from this page's outline (from its pin if it has none) to their pin.
+//   Nothing beyond REACH_KM is ever listed; a page with nothing inside and
+//   nothing in reach lists nothing.
 // - PART OF: any page lists the pages its own chain names (its containers).
 //
 // "Inside" needs no classification: a page contains others when the data says
 // so, never because of its type.
 
+import { contains, fitsInside, kmAtLeast, kmFromOutline, Outline } from "@/app/_lib/outline";
+
 export const LIST_ROWS = 10;
+export const REACH_KM = 100;
 // Region types (Nominatim addresstype). The sign-up rules use them
 // (app/_lib/resolvePlace.ts); the lists on this page don't.
 export const REGION_TYPES = new Set(["country", "state", "province", "region", "state_district", "county", "territory"]);
@@ -39,7 +44,8 @@ export type GeoPlace = {
 // outside it with its distance from this page's point.
 export type ListRow = { place: GeoPlace; inside: true } | { place: GeoPlace; inside: false; km: number };
 
-export type Lists = { rows: ListRow[]; partOf: GeoPlace[] };
+// `inside`: how many places are inside in all (the rows may show fewer).
+export type Lists = { rows: ListRow[]; inside: number; partOf: GeoPlace[] };
 
 export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const rad = (d: number) => (d * Math.PI) / 180;
@@ -73,20 +79,41 @@ export function partOf(self: GeoPlace, places: GeoPlace[]): GeoPlace[] {
   return out;
 }
 
-export function placeLists(self: GeoPlace, places: GeoPlace[], max = LIST_ROWS): Lists {
+// The pages whose pin lies in `own`: the ones whose outline a page needs, on
+// top of its own, to tell what fits inside it.
+export const pinsInside = (own: Outline, places: GeoPlace[]) =>
+  places.filter((p) => contains(own, p.lat, p.lon)).map((p) => p.id);
+
+// `outlines`: this page's outline and those of the pages whose pin is inside
+// it (pinsInside), by page id. A page without one is measured from its pin.
+export function placeLists(
+  self: GeoPlace, places: GeoPlace[], outlines: ReadonlyMap<string, Outline> = new Map(), max = LIST_ROWS,
+): Lists {
   const up = partOf(self, places);
-  const inside = insideOf(self, places);
+  const containers = new Set([...up.map((p) => p.id), ...(self.parents ?? []).map((l) => l.id)]);
+  const own = outlines.get(self.id);
+  const byChain = new Set(insideOf(self, places).map((p) => p.id));
+  const fits = (p: GeoPlace) => {
+    const theirs = outlines.get(p.id);
+    return theirs ? fitsInside(theirs, own!) : true; // a pin-only place fits if its pin is inside
+  };
+  const isInside = (p: GeoPlace) =>
+    byChain.has(p.id) || (!!own && !containers.has(p.id) && contains(own, p.lat, p.lon) && fits(p));
+  const inside = places.filter((p) => p.id !== self.id && p.hackers > 0 && isInside(p)).sort(byHackers);
   const rows: ListRow[] = inside.slice(0, max).map((place) => ({ place, inside: true }));
   if (rows.length < max) {
     // Containers are listed under "Part of"; inside pages are already above.
-    const skip = new Set([self.id, ...up.map((p) => p.id), ...inside.map((p) => p.id)]);
+    const skip = new Set([self.id, ...containers, ...inside.map((p) => p.id)]);
+    const km = (p: GeoPlace) =>
+      !own ? distanceKm(self, p) : kmAtLeast(own, p.lat, p.lon) > REACH_KM ? Infinity : kmFromOutline(own, p.lat, p.lon);
     const near = places
       .filter((p) => p.hackers > 0 && !skip.has(p.id))
-      .map((place) => ({ place, inside: false as const, km: distanceKm(self, place) }))
+      .map((place) => ({ place, inside: false as const, km: km(place) }))
+      .filter((r) => r.km <= REACH_KM)
       .sort((a, b) => a.km - b.km || byHackers(a.place, b.place));
     rows.push(...near.slice(0, max - rows.length));
   }
-  return { rows, partOf: up };
+  return { rows, inside: inside.length, partOf: up };
 }
 
 // Coordinates of a stored city: explicit fields (OSM-keyed records) or the

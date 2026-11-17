@@ -8,7 +8,8 @@ import { getCity } from "@/app/_actions/getCity";
 import { City, ClientUser } from "@/app/_db/schema";
 import { getRedirect } from "@/app/_db/Place";
 import { getUsers } from "@/app/_db/User";
-import { cityGeo, GeoPlace, placeLists } from "@/app/_lib/nearby";
+import { cityGeo, GeoPlace, pinsInside, placeLists } from "@/app/_lib/nearby";
+import { getOutline, getOutlines } from "@/app/_db/Outline";
 import { getClientUser } from "@/app/_db/User.client";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
 import { getFlagEmoji } from "@/app/_lib/flag";
@@ -175,7 +176,14 @@ async function NearbySection({ city }: { city: City }) {
   const places = (await getCities())
     .map(cityGeo)
     .filter((p): p is GeoPlace => p !== null);
-  const { rows, partOf } = placeLists(self, places);
+  // Distances start at this page's outline; what fits inside it needs the
+  // outlines of the pages whose pin is inside it too.
+  const own = (await getOutline(city.id)) ?? undefined;
+  const outlines = own ? await getOutlines(pinsInside(own, places)) : new Map();
+  if (own) outlines.set(city.id, own);
+  const { rows, inside, partOf } = placeLists(self, places, outlines);
+  const insideShown = rows.filter((r) => r.inside).length;
+  const anyDistance = rows.some((r) => !r.inside);
 
   const label = (p: GeoPlace) => (
     <Link href={cityPath({ id: p.id, name: p.name })} className="underline">
@@ -202,6 +210,16 @@ async function NearbySection({ city }: { city: City }) {
           <ul className="mt-1 list-inside">
             {rows.map((r) => item(r.place, r.inside ? undefined : distance(r.km)))}
           </ul>
+          {inside > insideShown ? (
+            <p className="text-gray-500">
+              {insideShown} of {inside} places inside {city.name}
+            </p>
+          ) : null}
+          <p className="mt-2 text-xs text-gray-500">
+            Counts are the people registered on each place&apos;s page, not totals.
+            {anyDistance ? " Distances are straight lines to each place's marker." : ""} People may live
+            anywhere in the place they chose.
+          </p>
         </>
       ) : null}
       {partOf.length > 0 ? (

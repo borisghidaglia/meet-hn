@@ -65,15 +65,30 @@ hold at planet scale.
 11. **One "Nearest" list on every page** (revised 2026-11-17; it replaced
     "the inside list instead of a 25 km Nearby", which took Oakland and
     Berkeley off San Francisco because one small page sat inside it).
-    - At most 10 rows. First the pages inside this one, most hackers first:
-      pages whose OSM parent chain names it, and for a country, pages with
-      its country code (the chain's country row has no ID).
-    - The rows left go to the nearest other pages, closest first, each with
-      its distance. No radius, and no switching between two kinds of list.
-    - More than 10 inside (Germany): the top 10 by hackers, no "show all".
-    - No classification is needed: whether a page "contains" others comes
-      from the data. Islands like Tenerife, which no chain names, just get
-      their nearest pages.
+    - At most 10 rows, shared. First the pages inside this one, most hackers
+      first. A page is inside when its OSM parent chain names this one, or
+      it has this country's code (the chain's country row has no ID), or by
+      shape: its pin is inside this page's outline and its own outline fits
+      inside it (a pin-only page needs only its pin). This page's own
+      containers never count.
+    - The rows left go to other pages within 100 km, closest first, each
+      with its distance. Nothing farther, ever. With none in reach, that part
+      is simply absent: no "nobody nearby" line, no far fallback.
+    - Distances run from this page's OSM outline (simplified by Nominatim to
+      about 500 m) to the other page's pin; a page with no outline is
+      measured from its pin. So distances are not symmetric: A to B can
+      differ from B to A.
+    - More than 10 inside (Germany): the top 10 by hackers and a grey note
+      "10 of 52 places inside Germany"; no "show all".
+    - A short caption: counts are only the people on each page, distances
+      are straight lines to each marker, people may live anywhere in the
+      place they chose. "Part of" stays below.
+    - Outlines live in their own OUTLINE items, never in the map's markers.
+      A new page fetches its outline at sign-up (one Nominatim request); a
+      failed fetch leaves it on its pin, and `scripts/places/outlines.ts`
+      fills the gaps (batches of 50, one request a second, journaled).
+    - Not done, by choice: a reach control, a list of what is on screen,
+      edge-to-edge distances, widening the reach automatically, "show all".
     - Later, not now: measuring from the visitor's own location.
 12. **Converting old IDs never moves anyone.** A user is only upgraded to the
     new OSM ID of the same place they picked: same name, same spot.

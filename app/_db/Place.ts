@@ -4,12 +4,14 @@ import "server-only";
 //   CITY items                  pages; entityId = OSM key (or a legacy id)
 //   REDIRECT items              entityId = old id, `to` = live page id (one hop)
 //   SUSPECTED_DUPLICATE items   for Boris to review; never acted on automatically
+//   OUTLINE items               a page's simplified OSM outline (app/_db/Outline.ts)
 
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { updateTag, unstable_cache } from "next/cache";
 
 import { citiesChanged, DIRECTORY_TAG } from "@/app/_db/City";
 import { docClient } from "@/app/_db/Client";
+import { storeOutline } from "@/app/_db/Outline";
 import { City } from "@/app/_db/schema";
 import { cityGeo } from "@/app/_lib/nearby";
 import { detailsUrl, lookupUrl, OSM_KEY, parentsOf, Place, reverseCityUrl, toPlace } from "@/app/_lib/nominatim";
@@ -201,6 +203,7 @@ export async function rekeyPage(old: City, successor: Place, reason: string, red
   await writeRedirect(old.id, newId, reason, redirects);
   await docClient.send(new DeleteCommand({ TableName: TABLE(), Key: { entityType: "CITY", entityId: old.id } }));
   await recountHackers(newId);
+  await storeOutline(newId);
   citiesChanged();
   for (const t of [encodeURIComponent(old.id), encodeURIComponent(newId), `${encodeURIComponent(old.id)}-users`, `${encodeURIComponent(newId)}-users`])
     updateTag(t);
