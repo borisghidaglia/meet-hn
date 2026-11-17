@@ -24,7 +24,9 @@ hold at planet scale.
    (localStorage) is already listed on this page. No "Move here", and no
    place name in it, so a long name never breaks it; it never pushes the
    list of hackers down. It opens sign-up with this place pre-filled. The
-   form's button says "Join" too. For a user listed on another page, the
+   form's button says "Join" too ("Save" for a user already listed on the
+   picked place, who is only updating socials and interests). For a user
+   listed on another page, the
    form says "You're listed in X", that they stay there until their HN
    profile links to the new place and they press "Join", and gives the link
    to paste. Nothing implies the move is done before then. Boris's HN posts

@@ -221,6 +221,17 @@ function SignUpFormClient() {
     }, 300),
     [],
   );
+  // A username saved from an earlier visit is looked up once, like a typed one.
+  const onSavedUsername = useEffectEvent(() => {
+    if (username) debouncedGetUser(username);
+  });
+  useEffect(() => onSavedUsername(), []);
+  // Already listed on the place picked: they are only updating their socials
+  // and interests, so the button says "Save" (everyone else: "Join").
+  const submitLabel =
+    knowUser && city && !isResolving && knowUser.cityId === city.id
+      ? "Save"
+      : "Join";
 
   const sortedSelectedSocials = Object.entries(
     selectedSocialsNamesToValue ?? {},
@@ -353,7 +364,7 @@ function SignUpFormClient() {
       {/* Content to copy */}
       <p className="mt-8 md:max-w-[75%]">
         Fill out the form, paste the text below into your HN profile&apos;s
-        &ldquo;about&rdquo;, then press &ldquo;Join&rdquo;.
+        &ldquo;about&rdquo;, then press &ldquo;{submitLabel}&rdquo;.
       </p>
       <div
         className={cn(
@@ -392,7 +403,7 @@ function SignUpFormClient() {
           className="bg-[#ff6602] hover:bg-[#e15b02]"
           disabled={isFormDisabled || isResolving || username === "" || city === undefined}
         >
-          Join
+          {submitLabel}
         </SubmitButton>
       </div>
       {formState && Object.keys(formState).length > 0 && (
