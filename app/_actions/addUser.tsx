@@ -7,8 +7,7 @@ import { redirect } from "next/navigation";
 import { getHnUserAboutSection } from "@/app/_actions/common/hn";
 import { citiesChanged, getCity, saveCity } from "@/app/_db/City";
 import { saveSignUp } from "@/app/_db/Membership";
-import { storeOutline } from "@/app/_db/Outline";
-import { logSuspect, rekeyPage, withParents, writeRedirect } from "@/app/_db/Place";
+import { logSuspect, rekeyPage, writeRedirect } from "@/app/_db/Place";
 import { CityWithoutMetadata, FormCity, UserWithoutMetadata } from "@/app/_db/schema";
 import { planSignUp, SignUpPlan } from "@/app/_db/signUpPlan";
 import { cityPath } from "@/app/_lib/cityPath";
@@ -144,10 +143,9 @@ async function applyPlan(plan: SignUpPlan, username: string) {
   if (plan.rekey) await rekeyPage(plan.rekey.old, plan.rekey.successor, plan.rekey.reason, plan.dir.redirectMap);
   if (plan.redirect) await writeRedirect(plan.redirect.from, plan.redirect.to, plan.redirect.reason, plan.dir.redirectMap);
   if (plan.create) {
-    await saveCity({ ...plan.city, ...(await withParents(plan.city.id)) }).catch((e) => {
+    await saveCity(plan.city).catch((e) => {
       if (e?.name !== "ConditionalCheckFailedException") throw e; // created meanwhile
     });
-    await storeOutline(plan.city.id); // one Nominatim request after the other, never two at once
     citiesChanged();
     if (plan.suspects.length > 0) {
       for (const s of plan.suspects) await logSuspect(plan.pickId, s.pageId, s.reason, username);

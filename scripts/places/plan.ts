@@ -7,12 +7,10 @@
 // the OSM id of the same place (decision 12), or a page into the page that
 // shares its Wikidata item (decision 9).
 
-import { Details, parentsOf } from "../../app/_lib/nominatim";
 import { redirectWrites } from "../../app/_lib/resolvePlace";
 import type { Item, Ops } from "../cityOps";
 
 export const OSM_ID = /^[NWR]\d+$/;
-export type { Details };
 
 export type OldIdTarget = {
   to: string;
@@ -137,23 +135,6 @@ export function planMissingRedirects(items: Item[], missing: Record<string, Miss
   return { ops, skipped };
 }
 
-// 4. The parent chain on every OSM page (app/_lib/nearby.ts reads it), and the
-// country code where a page lacks one.
-export function planParents(items: Item[], details: (id: string) => Details | null): { ops: Ops; missing: string[] } {
-  const ops = empty();
-  const missing: string[] = [];
-  for (const c of index(items).cities.values()) {
-    if (!OSM_ID.test(c.entityId)) continue;
-    const d = details(c.entityId);
-    if (!d?.address) { missing.push(c.entityId); continue; }
-    const parents = parentsOf(c.entityId, d);
-    const countryCode = c.countryCode ?? d.country_code;
-    if (JSON.stringify(c.parents) === JSON.stringify(parents) && countryCode === c.countryCode) continue;
-    ops.cityPuts.push({ item: { ...c, parents, ...(countryCode ? { countryCode } : {}) }, before: c, why: "parent chain" });
-  }
-  return { ops, missing };
-}
-
 // What must hold after any data change (plan F): every page on an OSM id,
 // every redirect one hop to a live page, every user on a page, every count
 // equal to its user rows and never negative.
@@ -172,7 +153,6 @@ export function checkInvariants(items: Item[]) {
     usersOffPage: ix.users.filter((u) => !ix.cities.has(u.cityId)).map((u) => u.cityId),
     countMismatch: pages.filter((c) => (c.hackers ?? 0) !== (count.get(c.entityId) ?? 0)).map((c) => `${c.entityId}: ${c.hackers} vs ${count.get(c.entityId) ?? 0}`),
     negative: pages.filter((c) => (c.hackers ?? 0) < 0).map((c) => c.entityId),
-    noParents: pages.filter((c) => OSM_ID.test(c.entityId) && !Array.isArray(c.parents)).map((c) => c.entityId),
   };
 }
 export const invariantsHold = (r: ReturnType<typeof checkInvariants>) =>

@@ -10,20 +10,18 @@
 //   old-ids            the 54 pages on pre-OSM ids → the OSM page of the same place
 //   wikidata-merges    Shanghai, Mexico City, Singapore: the smaller page into the busier
 //   missing-redirects  the 121 old ids that led to a 404 → one hop to their page
-//   parents            the OSM parent chain on every page (the area rule reads it)
 //   check              invariants only (exit 1 if one fails); also run after an apply
 //
 // Local tables only, unless --prod-ok is passed: that flag is for a run Boris
 // has approved, against the table he named.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 
-import { detailsUrl } from "../../app/_lib/nominatim";
 import { Item, Ops, tableOps } from "../cityOps";
 import {
-  checkInvariants, Details, invariantsHold, MissingRedirect, OldIdTarget, OSM_ID, planMissingRedirects,
-  planOldIds, planParents, planWikidataMerges, WikidataMerge,
+  checkInvariants, invariantsHold, MissingRedirect, OldIdTarget, planMissingRedirects,
+  planOldIds, planWikidataMerges, WikidataMerge,
 } from "./plan";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -31,9 +29,8 @@ const flag = (k: string) => process.argv.includes(`--${k}`);
 const TABLE = arg("table");
 const STEP = arg("step") ?? "check";
 const MODE: "dry-run" | "apply" | "rollback" = arg("rollback") ? "rollback" : flag("apply") ? "apply" : "dry-run";
-const DETAILS_DIR = arg("details") ?? "local-area/osm-details";
 const JOURNALS = arg("journals") ?? "migrations";
-const STEPS = ["old-ids", "wikidata-merges", "missing-redirects", "parents"] as const;
+const STEPS = ["old-ids", "wikidata-merges", "missing-redirects"] as const;
 
 if (!TABLE) throw new Error("--table=<name> is required");
 if (MODE !== "dry-run" && arg("confirm") !== TABLE) throw new Error(`${MODE} writes to ${TABLE}: pass --confirm=${TABLE}`);
@@ -44,31 +41,6 @@ if (local && /prod|analysis/i.test(TABLE)) throw new Error(`${TABLE} looks like 
 
 const data = <T>(f: string): T => JSON.parse(readFileSync(join(__dirname, "data", f), "utf8"));
 const { scanAll, apply, rollback } = tableOps(TABLE, MODE);
-
-// Nominatim details, cached on disk; missing ones fetched at Nominatim's
-// 1 request/s (only in parents, and only with --fetch).
-async function detailsFor(ids: string[]): Promise<Map<string, Details>> {
-  mkdirSync(DETAILS_DIR, { recursive: true });
-  const out = new Map<string, Details>();
-  const missing: string[] = [];
-  for (const id of ids) {
-    const f = join(DETAILS_DIR, `${id}.json`);
-    if (existsSync(f)) out.set(id, JSON.parse(readFileSync(f, "utf8")));
-    else missing.push(id);
-  }
-  if (missing.length) console.log(`  details missing for ${missing.length}: ${flag("fetch") ? "fetching" : "pass --fetch to fetch them"}`);
-  if (!flag("fetch")) return out;
-  for (const id of missing) {
-    const res = await fetch(detailsUrl(id), { headers: { "User-Agent": "meet.hn (https://meet.hn)" } });
-    if (res.ok) {
-      const d = await res.json();
-      writeFileSync(join(DETAILS_DIR, `${id}.json`), JSON.stringify(d));
-      out.set(id, d);
-    } else console.log(`  ${id}: HTTP ${res.status}`);
-    await new Promise((r) => setTimeout(r, 1100));
-  }
-  return out;
-}
 
 function summary(ops: Ops) {
   return `${ops.cityPuts.filter((c) => !c.before).length} pages created, ${ops.cityPuts.filter((c) => c.before).length} pages updated, ` +
@@ -82,15 +54,8 @@ async function plan(step: (typeof STEPS)[number], items: Item[]): Promise<Ops> {
     for (const s of r.skipped) console.log(`  skipped: ${s}`);
     return r.ops;
   }
-  if (step === "missing-redirects") {
-    const r = planMissingRedirects(items, data<{ redirects: Record<string, MissingRedirect> }>("missing-redirects.json").redirects);
-    if (r.skipped.length) console.log(`  skipped ${r.skipped.length}: ${r.skipped.slice(0, 5).join("; ")}`);
-    return r.ops;
-  }
-  const ids = items.filter((i) => i.entityType === "CITY" && OSM_ID.test(i.entityId)).map((i) => i.entityId);
-  const details = await detailsFor(ids);
-  const r = planParents(items, (id) => details.get(id) ?? null);
-  if (r.missing.length) console.log(`  no chain for ${r.missing.length}: ${r.missing.slice(0, 10).join(", ")}`);
+  const r = planMissingRedirects(items, data<{ redirects: Record<string, MissingRedirect> }>("missing-redirects.json").redirects);
+  if (r.skipped.length) console.log(`  skipped ${r.skipped.length}: ${r.skipped.slice(0, 5).join("; ")}`);
   return r.ops;
 }
 

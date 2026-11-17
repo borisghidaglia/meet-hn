@@ -23,7 +23,7 @@ import {
   TILE_URL,
   WORLD_BOUNDS,
 } from "@/app/_lib/mapView";
-import { cityGeo } from "@/app/_lib/nearby";
+import { cityGeo } from "@/app/_lib/geo";
 
 import iconSrc from "@/public/logo.svg";
 

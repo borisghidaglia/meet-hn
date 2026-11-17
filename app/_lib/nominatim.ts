@@ -16,28 +16,6 @@ export const reverseCityUrl = (lat: number, lon: number) =>
 export const lookupUrl = (keys: string[]) => `${NOMINATIM}/lookup?osm_ids=${keys.join(",")}&${PARAMS}`;
 
 export const OSM_KEY = /^[NWR]\d+$/;
-// Outlines of up to 50 OSM areas (ways or relations; a node has none),
-// simplified by Nominatim to about 500 m (0.005°). A place page measures
-// distances from its outline (app/_lib/outline.ts, docs/adr/0002 decision 11).
-export const OUTLINE_KEY = /^[WR]\d+$/;
-export const OUTLINE_TOLERANCE_DEG = 0.005;
-export const outlineLookupUrl = (keys: string[]) =>
-  `${NOMINATIM}/lookup?osm_ids=${keys.join(",")}&format=jsonv2&polygon_geojson=1&polygon_threshold=${OUTLINE_TOLERANCE_DEG}`;
-// The areas containing an OSM object (its address rows), for the area rule.
-export const detailsUrl = (key: string) =>
-  `${NOMINATIM}/details?osmtype=${key[0]}&osmid=${key.slice(1)}&addressdetails=1&format=json&accept-language=en`;
-// What /details returns, the part read here.
-export type Details = {
-  address?: { osm_type?: string; osm_id?: number; localname?: string; type?: string }[];
-  country_code?: string;
-};
-// The OSM areas containing a place, nearest first (address rows with an OSM
-// id, itself left out; the country row has none). app/_lib/nearby.ts reads it.
-export function parentsOf(id: string, d: Details): { id: string; name: string }[] {
-  return (d.address ?? [])
-    .filter((a) => a.osm_id && a.osm_type && `${a.osm_type}${a.osm_id}` !== id)
-    .map((a) => ({ id: `${a.osm_type}${a.osm_id}`, name: a.localname ?? "" }));
-}
 export const osmKey = (osmType: string, osmId: number | string) =>
   `${osmType.charAt(0).toUpperCase()}${osmId}`;
 

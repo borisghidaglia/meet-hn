@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Item, Ops } from "../cityOps";
 import {
-  checkInvariants, invariantsHold, landing, planMissingRedirects, planOldIds, planParents, planWikidataMerges,
+  checkInvariants, invariantsHold, landing, planMissingRedirects, planOldIds, planWikidataMerges,
 } from "./plan";
 
 const city = (id: string, hackers: number, o: Record<string, unknown> = {}): Item => ({ entityType: "CITY", entityId: id, id, name: id, hackers, createdAt: 10, ...o });
@@ -99,23 +99,6 @@ describe("planMissingRedirects", () => {
     const cities = new Map([["R1", city("R1", 1)]]);
     expect(landing("a", cities, new Map([["a", "b"], ["b", "R1"]]))).toBe("R1");
     expect(landing("a", cities, new Map([["a", "b"], ["b", "a"]]))).toBeUndefined();
-  });
-});
-
-describe("planParents", () => {
-  it("stores the chain without the page itself, and skips unchanged pages", () => {
-    const items = [city("R1", 1), city("R2", 1, { parents: [{ id: "R9", name: "Region" }], countryCode: "fr" })];
-    const details = (id: string) => ({
-      country_code: "fr",
-      address: [
-        { osm_type: "R", osm_id: Number(id.slice(1)), localname: "self" },
-        { osm_type: "R", osm_id: 9, localname: "Region" },
-        { localname: "France" },
-      ],
-    });
-    const { ops, missing } = planParents(items, details);
-    expect(missing).toEqual([]);
-    expect(ops.cityPuts.map((c) => [c.item.entityId, c.item.parents, c.item.countryCode])).toEqual([["R1", [{ id: "R9", name: "Region" }], "fr"]]);
   });
 });
 

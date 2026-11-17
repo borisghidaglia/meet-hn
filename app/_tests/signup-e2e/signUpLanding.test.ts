@@ -150,8 +150,6 @@ test("a brand-new small town creates exactly one new page", async ({ page }) => 
     expect((await getUser(user))?.cityId).toBe(linkId);
     expect(cityDiff(before.cities, after.cities)).toEqual({ changed: [], added: [linkId], removed: [] });
     expect(after.cities.get(linkId)!.hackers).toBe(1);
-    // Its parent areas, for the area rule (app/_lib/nearby.ts).
-    expect(after.cities.get(linkId)!.parents?.length).toBeGreaterThan(0);
     expect(newKeys(before.redirects, after.redirects)).toEqual([]);
     return;
   }

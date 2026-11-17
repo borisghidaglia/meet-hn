@@ -18,7 +18,7 @@
 //      duplicates for a human, never merged.
 // Different states (Kansas City MO vs KS) are never a match nor a suspect.
 
-import { distanceKm, REGION_TYPES } from "./nearby";
+import { distanceKm, REGION_TYPES } from "./geo";
 import { Place } from "./nominatim";
 import { normName, sameCityName } from "./placeNames";
 

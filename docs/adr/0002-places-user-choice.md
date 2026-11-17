@@ -62,34 +62,18 @@ hold at planet scale.
 10. **Continents are excluded from the sign-up search results** (OSM
     `place=continent`). The one existing continent page today is Antarctica
     (N36966060, 0 hackers). Being empty, it falls under decision 6.
-11. **One "Nearest" list on every page** (revised 2026-11-17; it replaced
-    "the inside list instead of a 25 km Nearby", which took Oakland and
-    Berkeley off San Francisco because one small page sat inside it).
-    - At most 10 rows, shared. First the pages inside this one, most hackers
-      first. A page is inside when its OSM parent chain names this one, or
-      it has this country's code (the chain's country row has no ID), or by
-      shape: its pin is inside this page's outline and its own outline fits
-      inside it (a pin-only page needs only its pin). This page's own
-      containers never count.
-    - The rows left go to other pages within 100 km, closest first, each
-      with its distance. Nothing farther, ever. With none in reach, that part
-      is simply absent: no "nobody nearby" line, no far fallback.
-    - Distances run from this page's OSM outline (simplified by Nominatim to
-      about 500 m) to the other page's pin; a page with no outline is
-      measured from its pin. So distances are not symmetric: A to B can
-      differ from B to A.
-    - More than 10 inside (Germany): the top 10 by hackers and a grey note
-      "10 of 52 places inside Germany"; no "show all".
-    - A short caption: counts are only the people on each page, distances
-      are straight lines to each marker, people may live anywhere in the
-      place they chose. "Part of" stays below.
-    - Outlines live in their own OUTLINE items, never in the map's markers.
-      A new page fetches its outline at sign-up (one Nominatim request); a
-      failed fetch leaves it on its pin, and `scripts/places/outlines.ts`
-      fills the gaps (batches of 50, one request a second, journaled).
-    - Not done, by choice: a reach control, a list of what is on screen,
-      edge-to-edge distances, widening the reach automatically, "show all".
-    - Later, not now: measuring from the visitor's own location.
+11. **A place page is its pin and its hackers, nothing else** (2026-11-17).
+    Every place is a point. A page lists no other places: no nearby list,
+    no list of places inside it, no "Part of". People use the map to see
+    what is around.
+    - Why: each list rule tried (25 km nearby, the inside list, one shared
+      "Nearest" list, outline distances with a 100 km reach) broke on real
+      pages: big areas like Germany, cities losing their neighbours,
+      same-name clashes (Zurich canton and city), far-off islands, distances
+      that differ each way. The map already answers "what is near".
+    - So pages store no OSM parent chain and no outline, and sign-up makes
+      no request for either. The earlier versions are in git history
+      (commits 99a5875, 31400db, 1d6e899 on places-all-local).
 12. **Converting old IDs never moves anyone.** A user is only upgraded to the
     new OSM ID of the same place they picked: same name, same spot.
     - All 70 users on the 54 old-ID pages were checked against OSM on the

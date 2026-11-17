@@ -8,8 +8,8 @@ import { getCity } from "@/app/_actions/getCity";
 import { City, ClientUser } from "@/app/_db/schema";
 import { getRedirect } from "@/app/_db/Place";
 import { getUsers } from "@/app/_db/User";
-import { cityGeo, GeoPlace, partOf } from "@/app/_lib/nearby";
 import { getClientUser } from "@/app/_db/User.client";
+import { cityGeo } from "@/app/_lib/geo";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
 import { getFlagEmoji } from "@/app/_lib/flag";
 import { siteOpenGraph } from "@/app/_lib/site";
@@ -24,7 +24,6 @@ import { PlaceSignUp } from "@/components/PlaceSignUp";
 import { Socials } from "@/components/Socials";
 import { Tag } from "@/components/Tags";
 import { ExternalLink } from "@/components/ui/ExternalLink";
-import Link from "next/link";
 import {
   Popover,
   PopoverContent,
@@ -164,34 +163,7 @@ export default async function CityPage({
         <InterestsBar withInterests={withInterests} users={users.length} />
         <UserTable users={users} />
       </section>
-      <PartOfSection city={selectedCity} />
     </div>
-  );
-}
-
-async function PartOfSection({ city }: { city: City }) {
-  const self = cityGeo(city);
-  if (self === null) return null;
-  const places = (await getCities())
-    .map(cityGeo)
-    .filter((p): p is GeoPlace => p !== null);
-  const up = partOf(self, places);
-  if (up.length === 0) return null;
-  return (
-    <section className="mt-8">
-      <p className="font-semibold">Part of</p>
-      <ul className="mt-1 list-inside">
-        {up.map((p) => (
-          <li key={p.id}>
-            →{" "}
-            <Link href={cityPath({ id: p.id, name: p.name })} className="underline">
-              {p.name || "Unnamed place"}
-            </Link>{" "}
-            <span className="text-gray-500">· {p.hackers}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

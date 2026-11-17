@@ -86,8 +86,9 @@ neighbourhood or a borough stays its own page (a roll-up verdict maps to the
 object picked, not its area). Instead every page lists the other pages within
 25 km of its pin, and region picks (state, province, county, country) are
 matched by containment and shown as "also in this region"
-(`app/_lib/nearby.ts`). This needs no list of big cities and nothing to decide
-about where a city ends.
+This needs no list of big cities and nothing to decide about where a city
+ends. (Superseded on 2026-11-17: pages list no other places at all, see
+[0002](0002-places-user-choice.md), decision 11.)
 
 ## Amendment (2026-11-11): sign-up resolves a pick before creating a page
 

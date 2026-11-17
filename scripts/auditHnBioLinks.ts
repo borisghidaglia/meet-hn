@@ -11,7 +11,7 @@
 import { ScanCommand } from "@aws-sdk/lib-dynamodb";
 import { readFileSync, writeFileSync } from "fs";
 
-import { distanceKm, REGION_TYPES } from "../app/_lib/nearby";
+import { distanceKm, REGION_TYPES } from "../app/_lib/geo";
 import { normName, sameCityName } from "../app/_lib/placeNames";
 import { docClient } from "./common";
 import { readHnCache } from "./fetchHnAbouts";

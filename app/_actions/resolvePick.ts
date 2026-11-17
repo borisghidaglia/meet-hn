@@ -2,7 +2,7 @@
 
 import { FormCity } from "@/app/_db/schema";
 import { planSignUp } from "@/app/_db/signUpPlan";
-import { cityGeo } from "@/app/_lib/nearby";
+import { cityGeo } from "@/app/_lib/geo";
 
 // Dry run for the form: which page will this pick land on? Writes nothing.
 // Its spot is for the map, which shows where the pick lands.
