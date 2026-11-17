@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Item, Ops } from "../cityOps";
 import {
-  checkInvariants, invariantsHold, landing, planMissingRedirects, planOldIds, planRemoveUsers, planWikidataMerges, usernameHash,
+  checkInvariants, invariantsHold, landing, planMissingRedirects, planOldIds, planRemoveUsers, planRenames, planWikidataMerges, usernameHash,
 } from "./plan";
 
 const city = (id: string, hackers: number, o: Record<string, unknown> = {}): Item => ({ entityType: "CITY", entityId: id, id, name: id, hackers, createdAt: 10, ...o });
@@ -116,6 +116,24 @@ describe("planRemoveUsers", () => {
     const again = planRemoveUsers(next, removal);
     expect(again.ops.userDeletes).toEqual([]);
     expect(again.notFound).toEqual(["R1"]);
+  });
+});
+
+describe("planRenames", () => {
+  const rename = { id: "N1", from: "Old", name: "New", fullName: "New, Region", why: "test" };
+  it("renames the page in place, keeping its id, users and count, and plans nothing a second time", () => {
+    const items = [city("N1", 1, { name: "Old", fullName: "Old, Region" }), user("u", "N1")];
+    const { ops } = planRenames(items, [rename]);
+    const next = after(items, ops);
+    const page = next.find((i) => i.entityId === "N1")!;
+    expect([page.name, page.fullName, page.hackers]).toEqual(["New", "New, Region", 1]);
+    expect(invariantsHold(checkInvariants(next))).toBe(true);
+    expect(planRenames(next, [rename]).ops.cityPuts).toEqual([]);
+  });
+  it("leaves a page alone whose name is neither the old nor the new one", () => {
+    const r = planRenames([city("N1", 0, { name: "Other" })], [rename]);
+    expect(r.ops.cityPuts).toEqual([]);
+    expect(r.skipped).toEqual(['N1: is "Other", expected "Old"']);
   });
 });
 

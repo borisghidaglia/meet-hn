@@ -98,6 +98,9 @@ hold at planet scale.
     Milan's R44915 had its tags wiped that day by a new account (vandalism,
     not a replacement), so it is not re-keyed. Re-check it before the prod
     migration.
+    - Bắc Ninh (N369487046) is the same OSM object, renamed in OSM to
+      "Kinh Bắc". The page follows (migration step `renames`, journaled).
+      Its id is unchanged, and links with the old name redirect in one hop.
 
 ## Consequences
 

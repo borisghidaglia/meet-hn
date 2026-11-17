@@ -22,6 +22,8 @@ export type OldIdTarget = {
 };
 export type MissingRedirect = { to: string; why: string };
 export type WikidataMerge = { from: string; to: string; wikidata: string; name: string };
+// A page renamed to OSM's current name for the same object (id unchanged).
+export type Rename = { id: string; from: string; name: string; fullName: string; why: string };
 // A user to remove, by the SHA-256 of their username (no name in the repo).
 export type UserRemoval = { sha256: string; place: string; why: string };
 const empty = (): Ops => ({ cityPuts: [], redirectPuts: [], userMoves: [], cityDeletes: [] });
@@ -153,6 +155,24 @@ export function planRemoveUsers(items: Item[], removals: UserRemoval[]): { ops: 
     else notFound.push(r.place);
   }
   return { ops, notFound };
+}
+
+// 5. Pages whose OSM object was renamed (same object, same id): the page takes
+// OSM's name. Only from the exact old name, so a second run (or a page someone
+// renamed since) plans nothing. Links with the old name in the URL land in one
+// hop: the page route redirects any other name to the page's own URL.
+export function planRenames(items: Item[], renames: Rename[]): { ops: Ops; skipped: string[] } {
+  const ops = empty();
+  const { cities } = index(items);
+  const skipped: string[] = [];
+  for (const r of renames) {
+    const page = cities.get(r.id);
+    if (!page) skipped.push(`${r.id}: no page`);
+    else if (page.name === r.name) skipped.push(`${r.id}: already "${r.name}"`);
+    else if (page.name !== r.from) skipped.push(`${r.id}: is "${page.name}", expected "${r.from}"`);
+    else ops.cityPuts.push({ item: { ...page, name: r.name, fullName: r.fullName }, before: page, why: r.why });
+  }
+  return { ops, skipped };
 }
 
 // What must hold after any data change (plan F): every page on an OSM id,

@@ -1,0 +1,12 @@
+{
+ "_note": "Pages renamed to OSM's current name for the same object (the id does not change). Old URLs with the old name redirect in one hop to the new one (the page route's canonical-name redirect).",
+ "renames": [
+  {
+   "id": "N369487046",
+   "from": "Bắc Ninh",
+   "name": "Kinh Bắc",
+   "fullName": "Kinh Bắc, Thành phố Bắc Ninh, Việt Nam",
+   "why": "OSM renamed this node (place=city, wikidata Q33381) to Kinh Bắc; Boris decided to follow (2026-11-17)."
+  }
+ ]
+}

@@ -11,6 +11,7 @@
 //   wikidata-merges    Shanghai, Mexico City, Singapore: the smaller page into the busier
 //   missing-redirects  the 121 old ids that led to a 404 → one hop to their page
 //   remove-users       users Boris decided to remove (data/remove-users.json)
+//   renames            pages taking OSM's new name for the same object (data/renames.json)
 //   check              invariants only (exit 1 if one fails); also run after an apply
 //
 // Local tables only, unless --prod-ok is passed: that flag is for a run Boris
@@ -22,7 +23,7 @@ import { join } from "path";
 import { Item, Ops, tableOps } from "../cityOps";
 import {
   checkInvariants, invariantsHold, MissingRedirect, OldIdTarget, planMissingRedirects,
-  planOldIds, planRemoveUsers, planWikidataMerges, UserRemoval, WikidataMerge,
+  planOldIds, planRemoveUsers, planRenames, planWikidataMerges, Rename, UserRemoval, WikidataMerge,
 } from "./plan";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -31,7 +32,7 @@ const TABLE = arg("table");
 const STEP = arg("step") ?? "check";
 const MODE: "dry-run" | "apply" | "rollback" = arg("rollback") ? "rollback" : flag("apply") ? "apply" : "dry-run";
 const JOURNALS = arg("journals") ?? "migrations";
-const STEPS = ["old-ids", "wikidata-merges", "missing-redirects", "remove-users"] as const;
+const STEPS = ["old-ids", "wikidata-merges", "missing-redirects", "remove-users", "renames"] as const;
 
 if (!TABLE) throw new Error("--table=<name> is required");
 if (MODE !== "dry-run" && arg("confirm") !== TABLE) throw new Error(`${MODE} writes to ${TABLE}: pass --confirm=${TABLE}`);
@@ -53,6 +54,11 @@ async function plan(step: (typeof STEPS)[number], items: Item[]): Promise<Ops> {
   if (step === "wikidata-merges") {
     const r = planWikidataMerges(items, data<{ merges: WikidataMerge[] }>("same-wikidata-merges.json").merges);
     for (const s of r.skipped) console.log(`  skipped: ${s}`);
+    return r.ops;
+  }
+  if (step === "renames") {
+    const r = planRenames(items, data<{ renames: Rename[] }>("renames.json").renames);
+    if (r.skipped.length) console.log(`  skipped: ${r.skipped.join("; ")}`);
     return r.ops;
   }
   if (step === "remove-users") {
