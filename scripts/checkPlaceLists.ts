@@ -10,7 +10,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 
 import type { City } from "../app/_db/schema";
-import { cityGeo, GeoPlace, placeLists, REGION_TYPES } from "../app/_lib/nearby";
+import { cityGeo, GeoPlace, insideOf, LIST_ROWS, placeLists, REGION_TYPES } from "../app/_lib/nearby";
 
 const TABLE = process.env.DYNAMODB_TABLE;
 const endpoint = process.env.DYNAMODB_ENDPOINT;
@@ -36,8 +36,6 @@ async function cities(): Promise<City[]> {
   return items;
 }
 
-const SETTLEMENT = new Set(["city", "town", "village", "hamlet", "municipality"]);
-
 async function main() {
   const all = await cities();
   const geo = all.map(cityGeo);
@@ -46,48 +44,35 @@ async function main() {
   const onMap = pages.filter((p) => p.hackers > 0); // what getCities() returns
   const rows = pages.map((p) => ({ p, l: placeLists(p, onMap) }));
   const name = (p: GeoPlace) => `${p.name} (${p.id}, ${p.placeType ?? "?"}, ${p.hackers})`;
+  const insideRows = (r: (typeof rows)[number]) => r.l.rows.filter((x) => x.inside).map((x) => x.place);
+  const withInside = rows.filter((r) => insideRows(r).length > 0);
+  const farthestKm = (r: (typeof rows)[number]) => Math.max(0, ...r.l.rows.map((x) => (x.inside ? 0 : x.km)));
 
-  const inside = rows.filter((r) => r.l.kind === "inside");
-  const nearby = rows.filter((r) => r.l.kind === "nearby");
   const odd: Record<string, string[]> = {
-    "settlement that contains others (loses its 25 km Nearby)": inside
-      .filter((r) => SETTLEMENT.has(r.p.placeType ?? ""))
-      .map((r) => `${name(r.p)}: ${r.l.kind === "inside" ? r.l.places : 0} inside`),
-    "area type with nothing inside (keeps Nearby)": nearby
-      .filter((r) => REGION_TYPES.has(r.p.placeType ?? "") && r.p.hackers > 0)
-      .map((r) => `${name(r.p)}: ${r.l.kind === "nearby" ? r.l.near.length : 0} nearby`),
-    "twin: an inside place has the container's own name": inside.flatMap((r) =>
-      r.l.kind === "inside"
-        ? r.l.groups.flatMap((g) => g.places).filter((q) => q.name === r.p.name).map((q) => `${name(r.p)} ⊃ ${name(q)}`)
-        : []),
-    "inside place in another country": inside.flatMap((r) =>
-      r.l.kind === "inside"
-        ? r.l.groups.flatMap((g) => g.places)
-            .filter((q) => q.countryCode && r.p.countryCode && q.countryCode.toLowerCase() !== r.p.countryCode.toLowerCase())
-            .map((q) => `${name(r.p)} ⊃ ${name(q)}`)
-        : []),
-    "grouped list whose group is named from OSM (no page), maybe in the local language": inside.flatMap((r) =>
-      r.l.kind === "inside"
-        ? r.l.groups.filter((g) => g.area && !onMap.some((q) => q.id === g.area!.id)).map((g) => `${r.p.name}: "${g.area!.name}"`)
-        : []),
-    "long list (over 30 places)": inside
-      .filter((r) => r.l.kind === "inside" && r.l.places > 30)
-      .map((r) => `${name(r.p)}: ${r.l.kind === "inside" ? `${r.l.places} places in ${r.l.groups.length} groups` : ""}`),
-    "page on the map with no chain (only Nearby by distance)": onMap
-      .filter((p) => !p.parents && p.placeType !== "country").map(name),
+    "region type with nothing inside (list is all outside places)": rows
+      .filter((r) => REGION_TYPES.has(r.p.placeType ?? "") && r.p.hackers > 0 && insideRows(r).length === 0)
+      .map((r) => `${name(r.p)}: nearest ${r.l.rows[0]?.inside === false ? Math.round(r.l.rows[0].km) : "-"} km`),
+    "twin: an inside place has the container's own name": withInside.flatMap((r) =>
+      insideRows(r).filter((q) => q.name === r.p.name).map((q) => `${name(r.p)} ⊃ ${name(q)}`)),
+    "inside place in another country": withInside.flatMap((r) =>
+      insideRows(r)
+        .filter((q) => q.countryCode && r.p.countryCode && q.countryCode.toLowerCase() !== r.p.countryCode.toLowerCase())
+        .map((q) => `${name(r.p)} ⊃ ${name(q)}`)),
+    "more inside than the list holds (only the top ones show)": rows
+      .filter((r) => insideOf(r.p, onMap).length > LIST_ROWS)
+      .map((r) => `${name(r.p)}: ${insideOf(r.p, onMap).length} inside`),
+    "farthest row over 500 km": rows
+      .filter((r) => r.p.hackers > 0 && farthestKm(r) > 500)
+      .map((r) => `${name(r.p)}: ${Math.round(farthestKm(r))} km`),
+    "page on the map with no chain": onMap.filter((p) => !p.parents && p.placeType !== "country").map(name),
     "country page without a country code": pages.filter((p) => p.placeType === "country" && !p.countryCode).map(name),
-    "page on the map that lists nothing at all": rows
-      .filter((r) => r.p.hackers > 0 && r.l.partOf.length === 0 && (r.l.kind === "nearby" ? r.l.near.length === 0 : false))
-      .map((r) => name(r.p)),
   };
   const counts = {
     pages: all.length,
     onMap: onMap.length,
     noCoordinates: noGeo.length,
-    insideList: inside.length,
-    insideListGrouped: inside.filter((r) => r.l.kind === "inside" && r.l.groups.length > 1).length,
-    nearbyList: nearby.length,
-    nearbyNonEmpty: nearby.filter((r) => r.l.kind === "nearby" && r.l.near.length > 0).length,
+    withInsideRows: withInside.length,
+    allInside: rows.filter((r) => r.l.rows.length > 0 && r.l.rows.every((x) => x.inside)).length,
     withPartOf: rows.filter((r) => r.l.partOf.length > 0).length,
   };
   console.log(JSON.stringify(counts));

@@ -62,15 +62,19 @@ hold at planet scale.
 10. **Continents are excluded from the sign-up search results** (OSM
     `place=continent`). The one existing continent page today is Antarctica
     (N36966060, 0 hackers). Being empty, it falls under decision 6.
-11. **The "inside" list versus Nearby.**
-    - A page shows the "inside" list (everything inside it, most hackers
-      first) only when other pages' OSM parent chains name it. Countries are
-      matched by country code, because the chain's country row has no ID.
-    - Every other page keeps the normal 25 km Nearby. That includes islands
-      like Tenerife, which never appear in anyone's chain: they are treated
-      like settlements, with no map link and no "inside" list.
+11. **One "Nearest" list on every page** (revised 2026-11-17; it replaced
+    "the inside list instead of a 25 km Nearby", which took Oakland and
+    Berkeley off San Francisco because one small page sat inside it).
+    - At most 10 rows. First the pages inside this one, most hackers first:
+      pages whose OSM parent chain names it, and for a country, pages with
+      its country code (the chain's country row has no ID).
+    - The rows left go to the nearest other pages, closest first, each with
+      its distance. No radius, and no switching between two kinds of list.
+    - More than 10 inside (Germany): the top 10 by hackers, no "show all".
     - No classification is needed: whether a page "contains" others comes
-      from the data.
+      from the data. Islands like Tenerife, which no chain names, just get
+      their nearest pages.
+    - Later, not now: measuring from the visitor's own location.
 12. **Converting old IDs never moves anyone.** A user is only upgraded to the
     new OSM ID of the same place they picked: same name, same spot.
     - All 70 users on the 54 old-ID pages were checked against OSM on the

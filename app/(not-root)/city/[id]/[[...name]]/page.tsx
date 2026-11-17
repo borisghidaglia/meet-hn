@@ -8,7 +8,7 @@ import { getCity } from "@/app/_actions/getCity";
 import { City, ClientUser } from "@/app/_db/schema";
 import { getRedirect } from "@/app/_db/Place";
 import { getUsers } from "@/app/_db/User";
-import { cityGeo, GeoPlace, NEARBY_KM, placeLists } from "@/app/_lib/nearby";
+import { cityGeo, GeoPlace, placeLists } from "@/app/_lib/nearby";
 import { getClientUser } from "@/app/_db/User.client";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
 import { getFlagEmoji } from "@/app/_lib/flag";
@@ -169,23 +169,19 @@ export default async function CityPage({
   );
 }
 
-const MAX_NEARBY = 12;
-
 async function NearbySection({ city }: { city: City }) {
   const self = cityGeo(city);
   if (self === null) return null;
   const places = (await getCities())
     .map(cityGeo)
     .filter((p): p is GeoPlace => p !== null);
-  const lists = placeLists(self, places);
-  const { partOf } = lists;
+  const { rows, partOf } = placeLists(self, places);
 
   const label = (p: GeoPlace) => (
     <Link href={cityPath({ id: p.id, name: p.name })} className="underline">
       {p.name || "Unnamed place"}
     </Link>
   );
-  const hackers = (n: number) => (n > 1 ? "hackers" : "hacker");
   const item = (p: GeoPlace, extra?: string) => (
     <li key={p.id}>
       → {label(p)}{" "}
@@ -195,54 +191,19 @@ async function NearbySection({ city }: { city: City }) {
       </span>
     </li>
   );
+  const distance = (km: number) => (km < 1 ? "<1 km" : `${Math.round(km).toLocaleString("en-US")} km`);
 
-  const main =
-    lists.kind === "inside" ? (
-      <>
-        <p>
-          <span className="mr-2 text-xl font-semibold">{lists.hackers}</span>
-          more {hackers(lists.hackers)} in {lists.places}{" "}
-          {lists.places > 1 ? "places" : "place"} inside {city.name}
-        </p>
-        {lists.groups.map((g) =>
-          g.area === null ? (
-            <ul key="all" className="mt-1 list-inside">
-              {g.places.map((p) => item(p))}
-            </ul>
-          ) : (
-            <div key={g.area.id} className="mt-3">
-              <p className="font-semibold">
-                {g.area.name}{" "}
-                <span className="font-normal text-gray-500">· {g.hackers}</span>
-              </p>
-              <ul className="list-inside">{g.places.map((p) => item(p))}</ul>
-            </div>
-          ),
-        )}
-      </>
-    ) : lists.near.length > 0 ? (
-      <>
-        <p>
-          <span className="mr-2 text-xl font-semibold">{lists.hackers}</span>
-          more {hackers(lists.hackers)} within {NEARBY_KM} km
-        </p>
-        <ul className="mt-1 list-inside">
-          {lists.near
-            .slice(0, MAX_NEARBY)
-            .map(({ place, km }) => item(place, `${km < 1 ? "<1" : Math.round(km)} km`))}
-        </ul>
-        {lists.near.length > MAX_NEARBY ? (
-          <p className="text-gray-500">
-            and {lists.near.length - MAX_NEARBY} more places
-          </p>
-        ) : null}
-      </>
-    ) : null;
-
-  if (main === null && partOf.length === 0) return null;
+  if (rows.length === 0 && partOf.length === 0) return null;
   return (
     <section className="mt-8">
-      {main}
+      {rows.length > 0 ? (
+        <>
+          <p className="font-semibold">Nearest</p>
+          <ul className="mt-1 list-inside">
+            {rows.map((r) => item(r.place, r.inside ? undefined : distance(r.km)))}
+          </ul>
+        </>
+      ) : null}
       {partOf.length > 0 ? (
         <>
           <p className="mt-4 font-semibold">Part of</p>
