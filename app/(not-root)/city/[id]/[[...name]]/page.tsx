@@ -8,8 +8,7 @@ import { getCity } from "@/app/_actions/getCity";
 import { City, ClientUser } from "@/app/_db/schema";
 import { getRedirect } from "@/app/_db/Place";
 import { getUsers } from "@/app/_db/User";
-import { cityGeo, GeoPlace, pinsInside, placeLists } from "@/app/_lib/nearby";
-import { getOutline, getOutlines } from "@/app/_db/Outline";
+import { cityGeo, GeoPlace, partOf } from "@/app/_lib/nearby";
 import { getClientUser } from "@/app/_db/User.client";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
 import { getFlagEmoji } from "@/app/_lib/flag";
@@ -165,69 +164,33 @@ export default async function CityPage({
         <InterestsBar withInterests={withInterests} users={users.length} />
         <UserTable users={users} />
       </section>
-      <NearbySection city={selectedCity} />
+      <PartOfSection city={selectedCity} />
     </div>
   );
 }
 
-async function NearbySection({ city }: { city: City }) {
+async function PartOfSection({ city }: { city: City }) {
   const self = cityGeo(city);
   if (self === null) return null;
   const places = (await getCities())
     .map(cityGeo)
     .filter((p): p is GeoPlace => p !== null);
-  // Distances start at this page's outline; what fits inside it needs the
-  // outlines of the pages whose pin is inside it too.
-  const own = (await getOutline(city.id)) ?? undefined;
-  const outlines = own ? await getOutlines(pinsInside(own, places)) : new Map();
-  if (own) outlines.set(city.id, own);
-  const { rows, inside, partOf } = placeLists(self, places, outlines);
-  const insideShown = rows.filter((r) => r.inside).length;
-  const anyDistance = rows.some((r) => !r.inside);
-
-  const label = (p: GeoPlace) => (
-    <Link href={cityPath({ id: p.id, name: p.name })} className="underline">
-      {p.name || "Unnamed place"}
-    </Link>
-  );
-  const item = (p: GeoPlace, extra?: string) => (
-    <li key={p.id}>
-      → {label(p)}{" "}
-      <span className="text-gray-500">
-        · {p.hackers}
-        {extra ? ` · ${extra}` : ""}
-      </span>
-    </li>
-  );
-  const distance = (km: number) => (km < 1 ? "<1 km" : `${Math.round(km).toLocaleString("en-US")} km`);
-
-  if (rows.length === 0 && partOf.length === 0) return null;
+  const up = partOf(self, places);
+  if (up.length === 0) return null;
   return (
     <section className="mt-8">
-      {rows.length > 0 ? (
-        <>
-          <p className="font-semibold">Nearest</p>
-          <ul className="mt-1 list-inside">
-            {rows.map((r) => item(r.place, r.inside ? undefined : distance(r.km)))}
-          </ul>
-          {inside > insideShown ? (
-            <p className="text-gray-500">
-              {insideShown} of {inside} places inside {city.name}
-            </p>
-          ) : null}
-          <p className="mt-2 text-xs text-gray-500">
-            Counts are the people registered on each place&apos;s page, not totals.
-            {anyDistance ? " Distances are straight lines to each place's marker." : ""} People may live
-            anywhere in the place they chose.
-          </p>
-        </>
-      ) : null}
-      {partOf.length > 0 ? (
-        <>
-          <p className="mt-4 font-semibold">Part of</p>
-          <ul className="mt-1 list-inside">{partOf.map((p) => item(p))}</ul>
-        </>
-      ) : null}
+      <p className="font-semibold">Part of</p>
+      <ul className="mt-1 list-inside">
+        {up.map((p) => (
+          <li key={p.id}>
+            →{" "}
+            <Link href={cityPath({ id: p.id, name: p.name })} className="underline">
+              {p.name || "Unnamed place"}
+            </Link>{" "}
+            <span className="text-gray-500">· {p.hackers}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
