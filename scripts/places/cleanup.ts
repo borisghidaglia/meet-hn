@@ -10,6 +10,7 @@
 //   old-ids            the 54 pages on pre-OSM ids → the OSM page of the same place
 //   wikidata-merges    Shanghai, Mexico City, Singapore: the smaller page into the busier
 //   missing-redirects  the 121 old ids that led to a 404 → one hop to their page
+//   remove-users       users Boris decided to remove (data/remove-users.json)
 //   check              invariants only (exit 1 if one fails); also run after an apply
 //
 // Local tables only, unless --prod-ok is passed: that flag is for a run Boris
@@ -21,7 +22,7 @@ import { join } from "path";
 import { Item, Ops, tableOps } from "../cityOps";
 import {
   checkInvariants, invariantsHold, MissingRedirect, OldIdTarget, planMissingRedirects,
-  planOldIds, planWikidataMerges, WikidataMerge,
+  planOldIds, planRemoveUsers, planWikidataMerges, UserRemoval, WikidataMerge,
 } from "./plan";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -30,7 +31,7 @@ const TABLE = arg("table");
 const STEP = arg("step") ?? "check";
 const MODE: "dry-run" | "apply" | "rollback" = arg("rollback") ? "rollback" : flag("apply") ? "apply" : "dry-run";
 const JOURNALS = arg("journals") ?? "migrations";
-const STEPS = ["old-ids", "wikidata-merges", "missing-redirects"] as const;
+const STEPS = ["old-ids", "wikidata-merges", "missing-redirects", "remove-users"] as const;
 
 if (!TABLE) throw new Error("--table=<name> is required");
 if (MODE !== "dry-run" && arg("confirm") !== TABLE) throw new Error(`${MODE} writes to ${TABLE}: pass --confirm=${TABLE}`);
@@ -44,7 +45,7 @@ const { scanAll, apply, rollback } = tableOps(TABLE, MODE);
 
 function summary(ops: Ops) {
   return `${ops.cityPuts.filter((c) => !c.before).length} pages created, ${ops.cityPuts.filter((c) => c.before).length} pages updated, ` +
-    `${ops.userMoves.length} users following their page, ${ops.redirectPuts.length} redirects written, ${ops.cityDeletes.length} old pages retired`;
+    `${ops.userMoves.length} users following their page, ${ops.userDeletes?.length ?? 0} users removed, ${ops.redirectPuts.length} redirects written, ${ops.cityDeletes.length} old pages retired`;
 }
 
 async function plan(step: (typeof STEPS)[number], items: Item[]): Promise<Ops> {
@@ -52,6 +53,11 @@ async function plan(step: (typeof STEPS)[number], items: Item[]): Promise<Ops> {
   if (step === "wikidata-merges") {
     const r = planWikidataMerges(items, data<{ merges: WikidataMerge[] }>("same-wikidata-merges.json").merges);
     for (const s of r.skipped) console.log(`  skipped: ${s}`);
+    return r.ops;
+  }
+  if (step === "remove-users") {
+    const r = planRemoveUsers(items, data<{ users: UserRemoval[] }>("remove-users.json").users);
+    if (r.notFound.length) console.log(`  not found (removed already?): ${r.notFound.join(", ")}`);
     return r.ops;
   }
   const r = planMissingRedirects(items, data<{ redirects: Record<string, MissingRedirect> }>("missing-redirects.json").redirects);

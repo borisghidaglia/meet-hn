@@ -7,6 +7,8 @@
 // the OSM id of the same place (decision 12), or a page into the page that
 // shares its Wikidata item (decision 9).
 
+import { createHash } from "crypto";
+
 import { redirectWrites } from "../../app/_lib/resolvePlace";
 import type { Item, Ops } from "../cityOps";
 
@@ -20,6 +22,8 @@ export type OldIdTarget = {
 };
 export type MissingRedirect = { to: string; why: string };
 export type WikidataMerge = { from: string; to: string; wikidata: string; name: string };
+// A user to remove, by the SHA-256 of their username (no name in the repo).
+export type UserRemoval = { sha256: string; place: string; why: string };
 const empty = (): Ops => ({ cityPuts: [], redirectPuts: [], userMoves: [], cityDeletes: [] });
 
 function index(items: Item[]) {
@@ -133,6 +137,22 @@ export function planMissingRedirects(items: Item[], missing: Record<string, Miss
     ops.redirectPuts.push({ item: { entityType: "REDIRECT", entityId: id, to, reason: `old link: ${m.why}`, createdAt: now }, before: null });
   }
   return { ops, skipped };
+}
+
+// 4. Users Boris decided to remove (a deleted HN account): the user row goes,
+// and their page's count is recomputed. The page stays (decision 6: an empty
+// page redirects to the map). A second run finds nobody left to remove.
+export const usernameHash = (username: string) => createHash("sha256").update(username).digest("hex");
+export function planRemoveUsers(items: Item[], removals: UserRemoval[]): { ops: Ops; notFound: string[] } {
+  const ops = { ...empty(), userDeletes: [] as { before: Item }[] };
+  const byHash = new Map(index(items).users.map((u) => [usernameHash(u.entityId), u]));
+  const notFound: string[] = [];
+  for (const r of removals) {
+    const u = byHash.get(r.sha256);
+    if (u) ops.userDeletes.push({ before: u });
+    else notFound.push(r.place);
+  }
+  return { ops, notFound };
 }
 
 // What must hold after any data change (plan F): every page on an OSM id,

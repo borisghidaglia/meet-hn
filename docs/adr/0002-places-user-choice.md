@@ -85,6 +85,18 @@ hold at planet scale.
       even though the old pin sits 1.5 km away in neighbouring Kerobokan Kaja
       (R17841137). The user picked "Kerobokan"; it is not switched.
 
+13. **A user whose HN account is deleted is removed, on Boris's decision,
+    one by one** (2026-11-17). The first is the one Mendoza user. The
+    migration step `remove-users` deletes the user row (matched by a hash
+    of the username, so no name is in this public repo), journals it for
+    rollback, and recomputes the page's count. An emptied page follows
+    decision 6.
+14. **Every page is on its current OSM object.** Checked 2026-11-17 against
+    the OSM API itself: all 1,011 OSM ids in use exist and are visible.
+    Milan's R44915 had its tags wiped that day by a new account (vandalism,
+    not a replacement), so it is not re-keyed. Re-check it before the prod
+    migration.
+
 ## Consequences
 
 - The same-tier check in `app/_lib/resolvePlace.ts` (wikidata rule) is what

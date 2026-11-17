@@ -13,6 +13,9 @@ export type Ops = {
   redirectPuts: { item: Item; before: Item | null }[];
   userMoves: { username: string; from: string; to: string }[];
   cityDeletes: { before: Item }[];
+  // Users removed outright (a deleted HN account, on Boris's decision); their
+  // page's count is recomputed after.
+  userDeletes?: { before: Item }[];
 };
 
 export function tableOps(TABLE: string, MODE: "dry-run" | "apply" | "rollback") {
@@ -62,8 +65,14 @@ export function tableOps(TABLE: string, MODE: "dry-run" | "apply" | "rollback") 
         UpdateExpression: "SET cityId = :to", ConditionExpression: "cityId = :from",
         ExpressionAttributeValues: { ":to": m.to, ":from": m.from },
       })).then(() => moved++, (e) => { if (e?.name !== "ConditionalCheckFailedException") throw e; });
+    let removed = 0;
+    for (const d of ops.userDeletes ?? [])
+      await send(new DeleteCommand({
+        TableName: TABLE, Key: { entityType: "USER", entityId: d.before.entityId },
+        ConditionExpression: "attribute_exists(entityId)",
+      })).then(() => removed++, (e) => { if (e?.name !== "ConditionalCheckFailedException") throw e; });
     // Counters from the user rows themselves (sign-ups may land during the run).
-    for (const id of new Set(ops.cityPuts.map((c) => c.item.entityId)))
+    for (const id of new Set([...ops.cityPuts.map((c) => c.item.entityId), ...(ops.userDeletes ?? []).map((d) => d.before.cityId as string)]))
       await send(new UpdateCommand({
         TableName: TABLE, Key: { entityType: "CITY", entityId: id }, UpdateExpression: "SET hackers = :n",
         ConditionExpression: "attribute_exists(entityId)", ExpressionAttributeValues: { ":n": await usersOn(id) },
@@ -73,13 +82,21 @@ export function tableOps(TABLE: string, MODE: "dry-run" | "apply" | "rollback") 
       if ((await usersOn(d.before.entityId)) > 0) { kept.push(d.before.entityId); continue; } // someone still there: keep
       await send(new DeleteCommand({ TableName: TABLE, Key: { entityType: "CITY", entityId: d.before.entityId } }));
     }
-    console.log(`applied: ${ops.cityPuts.length} city puts, ${ops.redirectPuts.length} redirects, ${moved} users moved, ${ops.cityDeletes.length - kept.length} cities retired${kept.length ? `, kept (still has users): ${kept.join(", ")}` : ""}`);
+    console.log(`applied: ${ops.cityPuts.length} city puts, ${ops.redirectPuts.length} redirects, ${moved} users moved, ${removed} users removed, ${ops.cityDeletes.length - kept.length} cities retired${kept.length ? `, kept (still has users): ${kept.join(", ")}` : ""}`);
   }
 
   async function rollback(journalPath: string) {
     const { table, ops } = JSON.parse(readFileSync(journalPath, "utf8")) as { table: string; ops: Ops };
     if (table !== TABLE) throw new Error(`journal is for ${table}, not ${TABLE}`);
     const skipped: string[] = [];
+    for (const d of ops.userDeletes ?? []) {
+      await send(new PutCommand({ TableName: TABLE, Item: d.before, ConditionExpression: "attribute_not_exists(entityId)" }))
+        .catch((e) => { if (e?.name === "ConditionalCheckFailedException") skipped.push(`user ${d.before.entityId} signed up again since: kept`); else throw e; });
+      await send(new UpdateCommand({
+        TableName: TABLE, Key: { entityType: "CITY", entityId: d.before.cityId }, UpdateExpression: "SET hackers = :n",
+        ConditionExpression: "attribute_exists(entityId)", ExpressionAttributeValues: { ":n": await usersOn(d.before.cityId) },
+      })).catch((e) => { if (e?.name !== "ConditionalCheckFailedException") throw e; });
+    }
     for (const m of ops.userMoves)
       await send(new UpdateCommand({
         TableName: TABLE, Key: { entityType: "USER", entityId: m.username },

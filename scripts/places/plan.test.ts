@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Item, Ops } from "../cityOps";
 import {
-  checkInvariants, invariantsHold, landing, planMissingRedirects, planOldIds, planWikidataMerges,
+  checkInvariants, invariantsHold, landing, planMissingRedirects, planOldIds, planRemoveUsers, planWikidataMerges, usernameHash,
 } from "./plan";
 
 const city = (id: string, hackers: number, o: Record<string, unknown> = {}): Item => ({ entityType: "CITY", entityId: id, id, name: id, hackers, createdAt: 10, ...o });
@@ -18,6 +18,7 @@ function after(items: Item[], ops: Ops): Item[] {
   for (const r of ops.redirectPuts) t.set(key(r.item), { ...r.item });
   for (const m of ops.userMoves) t.get(`USER|${m.username}`)!.cityId = m.to;
   for (const d of ops.cityDeletes) t.delete(key(d.before));
+  for (const d of ops.userDeletes ?? []) t.delete(key(d.before));
   const out = [...t.values()];
   for (const c of out.filter((i) => i.entityType === "CITY"))
     c.hackers = out.filter((u) => u.entityType === "USER" && u.cityId === c.entityId).length;
@@ -99,6 +100,22 @@ describe("planMissingRedirects", () => {
     const cities = new Map([["R1", city("R1", 1)]]);
     expect(landing("a", cities, new Map([["a", "b"], ["b", "R1"]]))).toBe("R1");
     expect(landing("a", cities, new Map([["a", "b"], ["b", "a"]]))).toBeUndefined();
+  });
+});
+
+describe("planRemoveUsers", () => {
+  it("removes the user by hash, keeps their page with a recomputed count, and plans nothing a second time", () => {
+    const items = [city("R1", 2), user("gone", "R1"), user("stays", "R1")];
+    const removal = [{ sha256: usernameHash("gone"), place: "R1", why: "test" }];
+    const { ops, notFound } = planRemoveUsers(items, removal);
+    expect(ops.userDeletes!.map((d) => d.before.entityId)).toEqual(["gone"]);
+    expect(notFound).toEqual([]);
+    const next = after(items, ops);
+    expect(next.find((i) => i.entityId === "R1")!.hackers).toBe(1);
+    expect(invariantsHold(checkInvariants(next))).toBe(true);
+    const again = planRemoveUsers(next, removal);
+    expect(again.ops.userDeletes).toEqual([]);
+    expect(again.notFound).toEqual(["R1"]);
   });
 });
 
