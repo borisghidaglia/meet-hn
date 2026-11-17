@@ -18,16 +18,17 @@ hold at planet scale.
 2. **Sign-up shows where you'll land.** Picking a place flies the map to it.
    A brand-new place shows as a grey pin, unlike the orange existing ones, so
    it is clearly new. Existing places are listed first (done).
-3. **Self-correction on place pages.** The page offers "Move here" only when
-   the username in the saved sign-up form (localStorage) is actually listed
-   on meet.hn. Otherwise it offers "Add yourself here", which also moves an
-   already-listed user (decision 4). This covers a form filled in but never
-   submitted, a shared browser, and a new device. Approved by Boris on
-   2026-11-16. "Move here" opens sign-up with this place
-   pre-filled, clearly flagged as changed. It also makes plain that the move
-   only happens once they update the link in their HN profile; nothing
-   implies it is done before then. Boris's HN posts are when people return
-   to fix it.
+3. **Self-correction on place pages** (revised 2026-11-17). Every place
+   page offers the same small "Live here? Join" pill, beside its flag, to
+   everyone. It is hidden only when the username saved in the sign-up form
+   (localStorage) is already listed on this page. No "Move here", and no
+   place name in it, so a long name never breaks it; it never pushes the
+   list of hackers down. It opens sign-up with this place pre-filled. The
+   form's button says "Join" too. For a user listed on another page, the
+   form says "You're listed in X", that they stay there until their HN
+   profile links to the new place and they press "Join", and gives the link
+   to paste. Nothing implies the move is done before then. Boris's HN posts
+   are when people return to fix it.
 4. **Signing up again moves, never duplicates.** One user row; the old page
    −1, the new page +1.
 5. **Merge only provable same-place duplicates:** the same Wikidata item or

@@ -4,20 +4,18 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { getUser } from "@/app/_actions/getUser";
-import { cn } from "@/app/_lib/utils";
 import { savedUsername, signUpHref } from "@/components/signUpFormState";
-import { buttonVariants } from "@/components/ui/button";
 
-// Under a place page's count: "Move here" when the username saved in the
-// sign-up form is listed on meet.hn on another page, nothing when it is
-// listed on this one, "Add yourself here" otherwise (none saved, or not
-// listed: a form never submitted, a shared browser, a new device). Both open
-// the form with this place picked. Decision 3, docs/adr/0002.
+// Beside a place page's flag: "Live here? Join", the same for everyone,
+// except a saved username already listed on this page (nothing then). It opens
+// the form with this place picked; when the saved username is listed on
+// another page, the form also says where they are listed now and what moves
+// them (&from=, components/SignUpForm.tsx). Decision 3, docs/adr/0002.
 //
 // The page is prerendered: the saved username is only known in the browser,
-// and whether it is listed only from the server. Until then the row stays
-// empty, at its full height (so is the page's placeholder's, components/
-// PendingCity.tsx), so nothing below it moves when it fills in.
+// and whether it is listed only from the server. Until then nothing shows; it
+// sits in the flag's row, which it never makes taller, so nothing moves when
+// it appears. No place name in it, so a long one never breaks it.
 export function PlaceSignUp({ placeId }: { placeId: string }) {
   // null while prerendering and hydrating: the storage isn't read yet.
   const username = useSyncExternalStore(subscribeToStorage, savedUsername, () => null);
@@ -27,7 +25,7 @@ export function PlaceSignUp({ placeId }: { placeId: string }) {
     let current = true;
     getUser(username)
       .then((user) => current && setListed({ username, cityId: user?.cityId }))
-      // Not known to be listed: offer to add them, which also moves a listed
+      // Not known to be listed: offer to join, which also moves a listed
       // user (decision 4).
       .catch(() => current && setListed({ username }));
     return () => {
@@ -35,33 +33,18 @@ export function PlaceSignUp({ placeId }: { placeId: string }) {
     };
   }, [username]);
 
-  const known =
-    username === "" || (username !== null && listed?.username === username);
+  const known = username === "" || (username !== null && listed?.username === username);
   const cityId = username ? listed?.cityId : undefined;
+  if (!known || cityId === placeId) return null;
   return (
-    <PlaceSignUpRow>
-      {!known || cityId === placeId ? null : cityId ? (
-        <Link href={signUpHref(placeId, cityId)} className={linkClass}>
-          Move here
-        </Link>
-      ) : (
-        <Link href={signUpHref(placeId)} className={linkClass}>
-          Add yourself here
-        </Link>
-      )}
-    </PlaceSignUpRow>
+    <Link
+      href={signUpHref(placeId, cityId)}
+      className="shrink-0 whitespace-nowrap rounded-full border border-[#e15b02] px-3 py-1 text-sm font-medium text-[#e15b02] hover:bg-[#e15b02]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e15b02]"
+    >
+      Live here? Join
+    </Link>
   );
 }
-
-// The row's fixed height, shared with the page's placeholder.
-export function PlaceSignUpRow({ children }: { children?: React.ReactNode }) {
-  return <div className="mt-1 flex h-11 items-center">{children}</div>;
-}
-
-const linkClass = cn(
-  buttonVariants({ variant: "outline" }),
-  "border-[#e15b02] bg-transparent text-[#e15b02] hover:bg-[#e15b02]/10 hover:text-[#e15b02] focus-visible:ring-[#e15b02]",
-);
 
 // Another tab saving the form updates this one too.
 function subscribeToStorage(onChange: () => void) {

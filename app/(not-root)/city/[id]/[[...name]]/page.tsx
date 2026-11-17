@@ -121,13 +121,15 @@ export default async function CityPage({
 
   return (
     <div {...previewCity}>
-      <p className="text-3xl">{getFlagEmoji(selectedCity.countryCode)}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-3xl">{getFlagEmoji(selectedCity.countryCode)}</p>
+        <PlaceSignUp placeId={selectedCity.id} />
+      </div>
       <section>
         <CountBar
           hackers={selectedCity.hackers}
           place={placeName(selectedCity)}
         />
-        <PlaceSignUp placeId={selectedCity.id} />
         {selectedCity.communityLinks === undefined ? null : (
           <>
             <div className="mt-2 flex items-center gap-2">

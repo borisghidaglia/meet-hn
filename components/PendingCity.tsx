@@ -23,7 +23,6 @@ import {
   Separator,
   UserGrid,
 } from "@/components/CityList";
-import { PlaceSignUpRow } from "@/components/PlaceSignUp";
 
 // A map click answers at once: the map moves, and if the city's page takes a
 // moment, the column shows the page's frame from what the marker knows (name,
@@ -145,7 +144,6 @@ export function PendingCity({
                   city.country ? `${city.name}, ${city.country}` : city.name
                 }
               />
-              <PlaceSignUpRow />
               {city.links ? (
                 <CommunityLinksSkeleton links={city.links} />
               ) : null}

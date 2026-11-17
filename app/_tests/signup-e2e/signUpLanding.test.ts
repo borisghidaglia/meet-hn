@@ -1,5 +1,5 @@
 // Real sign-ups, end to end: browser → search → pick → paste the link on "HN"
-// → "Add me on the map" → server writes → landing page. Proves the original
+// → "Join" → server writes → landing page. Proves the original
 // problem is gone: someone joining Paris lands on THE Paris page (count +1),
 // and nothing else in the table moves (no new or merged page anywhere).
 //
@@ -76,7 +76,7 @@ async function search(page: Page, user: string, query: string) {
 // After a pick: wait for the server's dry run, read the link to paste, paste
 // it on "HN", submit, and wait for the landing page. Returns the link's id.
 async function pasteAndSubmit(page: Page, user: string) {
-  const submit = page.getByRole("button", { name: "Add me on the map" });
+  const submit = page.getByRole("button", { name: "Join", exact: true });
   await expect(submit).toBeEnabled({ timeout: 20_000 });
   const link = (await page.getByTestId("generated-text").locator("p").first().textContent())!;
   const linkId = link.match(/^meet\.hn\/city\/([^/]+)/)?.[1];
@@ -201,7 +201,7 @@ test('a "new" entry that is really an existing page joins it, no duplicate', asy
   for (const id of newKeys(before.redirects, after.redirects)) expect(after.redirects.get(id)!.to).toBe("R71525");
 });
 
-test('"Move here" moves the user: one row, old page -1, new page +1', async ({ page }) => {
+test('"Live here? Join" moves a listed user: one row, old page -1, new page +1', async ({ page }) => {
   const user = username("move");
   await search(page, user, "Paris");
   await page.locator("[cmdk-group]").filter({ hasText: "On meet.hn" }).locator("[cmdk-item]").first().click();
@@ -211,9 +211,9 @@ test('"Move here" moves the user: one row, old page -1, new page +1', async ({ p
   const places = (await (await page.request.get("/places.json")).json()) as { id: string; name: string; hackers: number }[];
   const to = places.filter((p) => p.name === "Barcelona").sort((a, b) => b.hackers - a.hackers)[0]!.id;
   await page.goto(`/city/${to}`);
-  // The form's saved username is listed, on another page: "Move here".
-  await page.getByRole("link", { name: "Move here" }).click();
-  await expect(page.getByText("Place changed")).toBeVisible({ timeout: 20_000 });
+  // The form's saved username is listed, on another page: the same "Live here? Join".
+  await page.getByRole("link", { name: "Live here? Join" }).click();
+  await expect(page.getByText(/You’re listed in|You're listed in/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/not moved yet/i)).toBeVisible();
   const second = await pasteAndSubmit(page, user);
   expect(second.linkId).toBe(to);

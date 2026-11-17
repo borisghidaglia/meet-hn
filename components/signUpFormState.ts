@@ -1,6 +1,6 @@
 // The sign-up form saves what was typed in localStorage under this key
-// (components/SignUpForm.tsx). City pages read its username to offer "Move
-// here" or "Add yourself here" (components/PlaceSignUp.tsx).
+// (components/SignUpForm.tsx). City pages read its username to tell whether
+// to offer "Live here? Join" (components/PlaceSignUp.tsx).
 export const SIGN_UP_FORM_KEY = "signUpFormState";
 
 // The saved username, or "" (none saved, unreadable, or storage blocked).
@@ -19,7 +19,7 @@ export function savedUsername(): string {
   }
 }
 
-// Where the form opens with a place picked: /?place=<page id>, and for a move
-// &from=<the page the user is listed on>, so the form flags the change.
+// Where the form opens with a place picked: /?place=<page id>, and for a user
+// listed on another page &from=<that page>, so the form says what moves them.
 export const signUpHref = (placeId: string, fromId?: string) =>
   `/?${new URLSearchParams({ place: placeId, ...(fromId ? { from: fromId } : {}) })}`;

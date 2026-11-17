@@ -70,7 +70,7 @@ function SignUpFormClient() {
   );
   const [knowUser, setKnownUser] = useState<DbUser>();
   const [city, setCity] = useState<FormState["city"]>(localState.city);
-  // A city page's "Move here" / "Add yourself here" (components/
+  // A city page's "Live here? Join" (components/
   // PlaceSignUp.tsx) opens the form on /?place=<page id>, picked like any
   // other place; a move adds &from=<the page the user is listed on>.
   const searchParams = useSearchParams();
@@ -110,7 +110,7 @@ function SignUpFormClient() {
     setIsResolving(true);
     void resolveAndShow(pick);
   };
-  // The page a "Move here" moves the user from, to flag the change.
+  // The page the user is listed on, when they joined from another one.
   const [movingFrom, setMovingFrom] = useState<City>();
   const onPlaceParam = useEffectEvent(
     (placeId: string, fromId: string | null) => {
@@ -352,8 +352,8 @@ function SignUpFormClient() {
 
       {/* Content to copy */}
       <p className="mt-8 md:max-w-[75%]">
-        Fill out the form, then copy and paste the text below into your HN
-        account.
+        Fill out the form, paste the text below into your HN profile&apos;s
+        &ldquo;about&rdquo;, then press &ldquo;Join&rdquo;.
       </p>
       <div
         className={cn(
@@ -392,7 +392,7 @@ function SignUpFormClient() {
           className="bg-[#ff6602] hover:bg-[#e15b02]"
           disabled={isFormDisabled || isResolving || username === "" || city === undefined}
         >
-          Add me on the map
+          Join
         </SubmitButton>
       </div>
       {formState && Object.keys(formState).length > 0 && (
@@ -438,8 +438,8 @@ function SignUpFormShell() {
 
       {/* Content to copy */}
       <p className="mt-8 md:max-w-[75%]">
-        Fill out the form, then copy and paste the text below into your HN
-        account.
+        Fill out the form, paste the text below into your HN profile&apos;s
+        &ldquo;about&rdquo;, then press &ldquo;Join&rdquo;.
       </p>
       <div className="pointer-events-none grid grid-cols-1 grid-rows-1 rounded-sm border border-[#aaaaa4e3] bg-[#e3e3dce3] px-2 py-1 opacity-50">
         <div className="col-start-1 row-start-1 w-full"></div>
@@ -465,15 +465,16 @@ function SignUpFormShell() {
           className="bg-[#ff6602] hover:bg-[#e15b02]"
           disabled={true}
         >
-          Add me on the map
+          Join
         </SubmitButton>
       </div>
     </form>
   );
 }
 
-// "Move here" opened the form: say plainly that nothing has moved yet, and
-// what moves them (decision 3, docs/adr/0002).
+// "Live here? Join" opened the form for a user listed on another page: say
+// where they are listed, that nothing has moved yet, and what moves them
+// (decision 3, docs/adr/0002). Names wrap; links break anywhere.
 function MoveNotice({ from, to }: { from: City; to: FormCity }) {
   const link = `meet.hn${decodeURI(cityPath(to))}`;
   const oldLink = `meet.hn${decodeURI(cityPath(from))}`;
@@ -483,15 +484,12 @@ function MoveNotice({ from, to }: { from: City; to: FormCity }) {
     <div
       role="status"
       data-testid="move-notice"
-      className="flex flex-col gap-2 rounded-sm border border-[#e15b02] bg-[#fdf0e4] px-3 py-2 text-sm"
+      className="flex flex-col gap-2 rounded-sm border border-[#e15b02] bg-[#fdf0e4] px-3 py-2 text-sm [overflow-wrap:anywhere]"
     >
-      <p className="font-semibold">
-        Place changed: {name(from)} → {name(to)}
-      </p>
       <p>
-        <strong>You have not moved yet.</strong> You stay listed in{" "}
-        {name(from)} until your HN profile links to the new place and you
-        press &ldquo;Add me on the map&rdquo;:
+        <strong>You&apos;re listed in {name(from)}.</strong> You stay listed
+        there until your HN profile links to {name(to)} and you press
+        &ldquo;Join&rdquo;:
       </p>
       <ol className="list-decimal space-y-1 pl-5">
         <li>
@@ -504,7 +502,7 @@ function MoveNotice({ from, to }: { from: City; to: FormCity }) {
             <CopyToClipboardBtn text={link} className="shrink-0 fill-black p-1" />
           </span>
         </li>
-        <li>Press &ldquo;Add me on the map&rdquo; below.</li>
+        <li>Press &ldquo;Join&rdquo; below.</li>
       </ol>
     </div>
   );
