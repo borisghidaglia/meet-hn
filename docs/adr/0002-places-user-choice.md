@@ -101,6 +101,28 @@ hold at planet scale.
     - Bắc Ninh (N369487046) is the same OSM object, renamed in OSM to
       "Kinh Bắc". The page follows (migration step `renames`, journaled).
       Its id is unchanged, and links with the old name redirect in one hop.
+15. **Sign-up never moves or re-keys a page, and joins only provable
+    same-place picks** (2026-11-17). A person lands exactly where they
+    picked. A pick joins an existing page only when it is that page's OSM
+    id, an old id that redirects to it, or carries that page's Wikidata item
+    (the search shows such a result as the page itself).
+    - Dropped: joining by an identical label (Paris city vs its district) or
+      by name and area (London inside Greater London). Names and areas prove
+      nothing. Same-name pages nearby are still sent to Boris as suspected
+      duplicates, never joined. On the 2026-11-16 prod snapshot and the
+      local copy, these rules joined no page (0 sign-up redirects, and 0
+      current pages they would have joined).
+    - Dropped: re-keying a page at sign-up when Nominatim no longer finds
+      its object. Nominatim also drops a vandalised object (Milan), so that
+      would have moved Milan's page on a vandal's edit.
+    - Instead, `scripts/places/osmCheck.ts` checks every page against the
+      OSM API itself, read-only and re-runnable: deleted or unknown ids,
+      nameless objects, changed names, redirects not one hop. It writes
+      proposed fixes only. A rename or a re-key is applied by
+      `scripts/places/cleanup.ts --step=renames|rekeys`: dry run first,
+      journaled, with a rollback, and only with Boris's OK. A re-key is
+      proposed only for an object deleted at least 7 days ago with exactly
+      one live successor carrying the same Wikidata item.
 
 ## Consequences
 

@@ -77,8 +77,8 @@ export function searchList<T extends OsmResult>(query: string, allPlaces: KnownP
   const known = [...first, ...rest].slice(0, Math.max(MAX_KNOWN, first.length));
 
   // One new entry per label, and none with the label of a place listed above
-  // (Paris the commune and Paris the city read the same; the server joins
-  // such a pick to the existing page anyway).
+  // (Paris the commune and Paris the city read the same: people pick the page
+  // that is listed, and land exactly there; the server joins nothing by name).
   const shown = new Set(known.map((p) => p.fullName));
   const seen = new Set<string>();
   const freshList = fresh.filter((r) => {

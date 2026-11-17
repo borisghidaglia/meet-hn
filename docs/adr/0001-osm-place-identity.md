@@ -92,6 +92,11 @@ ends. (Superseded on 2026-11-17: pages list no other places at all, see
 
 ## Amendment (2026-11-11): sign-up resolves a pick before creating a page
 
+(Partly superseded on 2026-11-17, see [0002](0002-places-user-choice.md)
+decision 15: rules 4 and 5 below are dropped, so names and areas never join a
+pick to a page; and a sign-up never re-keys a page. Outdated pages are found
+by a read-only OSM check and fixed by hand.)
+
 OSM drifts: a centre moves, an object is replaced, or search starts offering a
 sibling object for the same city (Paris: commune, city, district, all with the
 label "Paris, Ile-de-France, …"). A newcomer's pick then carries a new id. A page

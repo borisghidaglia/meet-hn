@@ -65,14 +65,22 @@ function moveInto(ops: Ops, ix: ReturnType<typeof index>, from: Item, to: string
 // 1. Every page still on a pre-OSM id becomes the OSM page of the same place:
 // created (keeping the name its users picked) or merged into the existing one.
 export function planOldIds(items: Item[], targets: Record<string, OldIdTarget>, now = Date.now()): Ops {
+  for (const [old, t] of Object.entries(targets)) {
+    if (OSM_ID.test(old) && items.some((i) => i.entityType === "CITY" && i.entityId === old)) throw new Error(`${old} is an OSM id already`);
+    if (!OSM_ID.test(t.to)) throw new Error(`${old} → ${t.to}: not an OSM id`);
+  }
+  return rehome(items, targets, (old, to) => `old id ${old} → OSM ${to} (same place)`, now);
+}
+
+// Moves each page in `targets` onto its new id: the page there is created
+// (from `create`) or kept, users follow, the old id redirects in one hop.
+function rehome(items: Item[], targets: Record<string, { to: string; create?: Record<string, unknown> }>, reason: (old: string, to: string) => string, now: number): Ops {
   const ix = index(items);
   const ops = empty();
   const groups = new Map<string, Item[]>();
   for (const [old, t] of Object.entries(targets)) {
     const page = ix.cities.get(old);
-    if (!page) continue; // converted already (or gone): nothing to do
-    if (OSM_ID.test(old)) throw new Error(`${old} is an OSM id already`);
-    if (!OSM_ID.test(t.to)) throw new Error(`${old} → ${t.to}: not an OSM id`);
+    if (!page) continue; // moved already (or gone): nothing to do
     groups.set(t.to, [...(groups.get(t.to) ?? []), page]);
   }
   for (const [to, olds] of groups) {
@@ -89,9 +97,23 @@ export function planOldIds(items: Item[], targets: Record<string, OldIdTarget>, 
         why: `new OSM page for ${olds.map((o) => o.entityId).join(", ")}`,
       });
     }
-    for (const old of olds) moveInto(ops, ix, old, to, `old id ${old.entityId} → OSM ${to} (same place)`, now);
+    for (const old of olds) moveInto(ops, ix, old, to, reason(old.entityId, to), now);
   }
   return ops;
+}
+
+// 6. Manual re-keys, from scripts/places/osmCheck.ts proposals Boris approved:
+// a page whose OSM object was deleted moves onto its successor (the one live
+// object with the same Wikidata item). Never run by a sign-up (decision 15).
+// The page keeps its name and spot (`create`: the old page's fields).
+export type Rekey = { from: string; to: string; create: Record<string, unknown>; why: string };
+export function planRekeys(items: Item[], rekeys: Rekey[], now = Date.now()): Ops {
+  const targets: Record<string, { to: string; create: Record<string, unknown> }> = {};
+  for (const k of rekeys) {
+    if (!OSM_ID.test(k.from) || !OSM_ID.test(k.to) || k.from === k.to) throw new Error(`re-key ${k.from} → ${k.to}: two different OSM ids expected`);
+    targets[k.from] = { to: k.to, create: k.create };
+  }
+  return rehome(items, targets, (old, to) => `re-key: ${old} deleted in OSM → ${to} (${rekeys.find((k) => k.from === old)!.why})`, now);
 }
 
 // 2. One-off merges of pages that share a Wikidata item. Only when both pages

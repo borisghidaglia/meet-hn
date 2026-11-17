@@ -22,20 +22,22 @@ describe("resolvePlace", () => {
     const old = { ...paris, id: "R7444" };
     expect(resolvePlace(old, dir([paris], { R7444: "R71525" }))).toEqual({ kind: "redirect", pageId: "R71525" });
   });
-  it("matches Paris siblings with identical labels, whatever their type", () => {
-    for (const [id, placeType] of [["R7444", "suburb"], ["R1641193", "city_district"]] as const) {
-      const pick = P({ id, name: "Paris", fullName: PARIS_LABEL, state: "Ile-de-France", lat: 48.8589, lon: 2.32, bbox: box(48.86, 2.34, 0.1), placeType });
-      expect(resolvePlace(pick, dir([paris]))).toMatchObject({ kind: "match", pageId: "R71525", rule: "label" });
-    }
+  it("never joins by an identical label: a Paris sibling without Paris's Wikidata is its own place, flagged", () => {
+    const pick = P({ id: "R1641193", name: "Paris", fullName: PARIS_LABEL, state: "Ile-de-France", lat: 48.8589, lon: 2.32, bbox: box(48.86, 2.34, 0.1), placeType: "city_district" });
+    const r = resolvePlace(pick, dir([paris]));
+    expect(r.kind).toBe("new");
+    expect(r.kind === "new" && r.suspects.map((s) => s.pageId)).toEqual(["R71525"]);
   });
   it("matches by Wikidata first", () => {
     const pick = P({ id: "N17807753", name: "Paris", fullName: "Paris, France", lat: 48.85, lon: 2.35, wikidata: "Q90" });
     expect(resolvePlace(pick, dir([paris]))).toMatchObject({ kind: "match", rule: "wikidata", pageId: "R71525" });
   });
-  it("matches the same city under another name (London ⇢ Greater London)", () => {
+  it("never joins by name and area (London inside Greater London): a person lands where they picked", () => {
     const greater = P({ id: "R175342", name: "Greater London", fullName: "Greater London, England, United Kingdom", countryCode: "gb", state: "England", lat: 51.5, lon: -0.12, bbox: [51.28, 51.69, -0.51, 0.33] });
     const london = P({ id: "N107775", name: "London", fullName: "London, Greater London, England, United Kingdom", countryCode: "gb", state: "England", lat: 51.5074, lon: -0.1278, bbox: box(51.5074, -0.1278, 0.01) });
-    expect(resolvePlace(london, dir([greater]))).toMatchObject({ kind: "match", rule: "same-city", pageId: "R175342" });
+    const r = resolvePlace(london, dir([greater]));
+    expect(r.kind).toBe("new");
+    expect(r.kind === "new" && r.suspects.map((s) => s.pageId)).toEqual(["R175342"]);
   });
   it("never merges Kansas City MO and KS, and doesn't even flag them", () => {
     const mo = P({ id: "R1", name: "Kansas City", fullName: "Kansas City, Jackson County, Missouri, United States", countryCode: "us", state: "Missouri", lat: 39.0997, lon: -94.5786, bbox: box(39.1, -94.58, 0.2) });
@@ -55,10 +57,10 @@ describe("resolvePlace", () => {
     const muni = { ...city, id: "R324269", placeType: "municipality", lat: 52.0, lon: 4.37 };
     expect(resolvePlace(muni, dir([city]))).toMatchObject({ kind: "match", rule: "wikidata", pageId: "R271202" });
   });
-  it("matches the Manchester city node and its boundary (different Wikidata and labels)", () => {
+  it("keeps the Manchester city node and its boundary apart (different Wikidata): flagged, not joined", () => {
     const node = P({ id: "N294001443", name: "Manchester", fullName: "Manchester, Lancashire, Greater Manchester, England, M60 2WN, United Kingdom", countryCode: "gb", state: "England", lat: 53.4795, lon: -2.2451, bbox: [53.32, 53.64, -2.41, -2.09], wikidata: "Q18125" });
     const boundary = P({ id: "R146656", name: "Manchester", fullName: "Manchester, Greater Manchester, England, United Kingdom", countryCode: "gb", state: "England", lat: 53.4425, lon: -2.2325, bbox: [53.34, 53.54, -2.32, -2.15], wikidata: "Q21525592" });
-    expect(resolvePlace(boundary, dir([node]))).toMatchObject({ kind: "match", rule: "same-city", pageId: "N294001443" });
+    expect(resolvePlace(boundary, dir([node]))).toMatchObject({ kind: "new", suspects: [{ pageId: "N294001443" }] });
   });
   it("never joins City of London or a station to the city (both seen in real data)", () => {
     const greater = P({ id: "R175342", name: "Greater London", fullName: "Greater London, England, United Kingdom", countryCode: "gb", state: "England", lat: 51.5074, lon: -0.1278, bbox: [51.28, 51.69, -0.51, 0.33], wikidata: "Q84" });
@@ -68,11 +70,11 @@ describe("resolvePlace", () => {
     const station = P({ id: "N538432267", name: "Fairfield", fullName: "Fairfield, Carter Henry Drive, Fairfield, Connecticut, 06824, United States", countryCode: "us", state: "Connecticut", lat: 41.1429, lon: -73.2584, bbox: box(41.1429, -73.2584, 0.005), placeType: "railway" });
     expect(resolvePlace(station, dir([town])).kind).toBe("new");
   });
-  it("catches a replaced id with no Wikidata (village): one page, via the stored pin", () => {
-    // The page's OSM object is gone; we still have its name, label, state and pin.
+  it("a replaced id with no Wikidata (village) is not joined by name and pin: flagged for a person", () => {
+    // Even if the page's OSM object is gone, name and pin prove nothing.
     const page = P({ id: "N111", name: "Louargat", fullName: "Louargat, Guingamp, Côtes-d'Armor, Brittany, France", state: "Brittany", lat: 48.566, lon: -3.336, placeType: "village" });
     const successor = P({ id: "R222", name: "Louargat", fullName: "Louargat, Côtes-d'Armor, Brittany, Metropolitan France, France", state: "Brittany", lat: 48.57, lon: -3.33, bbox: box(48.57, -3.33, 0.05), placeType: "village" });
-    expect(resolvePlace(successor, dir([page]))).toMatchObject({ kind: "match", rule: "same-city", pageId: "N111" });
+    expect(resolvePlace(successor, dir([page]))).toMatchObject({ kind: "new", suspects: [{ pageId: "N111" }] });
   });
   it("keeps a same-name village 40 km away separate, flagged for review", () => {
     const page = P({ id: "N111", name: "Saint-Martin", state: "Brittany", lat: 48.0, lon: -3.0, placeType: "village" });

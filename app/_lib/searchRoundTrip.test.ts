@@ -7,9 +7,8 @@
 import { describe, expect, it } from "vitest";
 
 import fixture from "./__fixtures__/searchRoundTrip.json";
-import { pickerList, Place, toPlace } from "./nominatim";
-import { sameCityName } from "./placeNames";
-import { Directory, resolvePlace, sameCountry, sameTier, stateRelation } from "./resolvePlace";
+import { Place, toPlace } from "./nominatim";
+import { Directory, resolvePlace, sameCountry, stateRelation } from "./resolvePlace";
 
 const pages = fixture.directory as Place[];
 const byId = new Map(pages.map((p) => [p.id, p]));
@@ -23,8 +22,6 @@ const searches = fixture.searches.map((s) => ({
   page: byId.get(s.pageId)!,
   results: s.results.map((r) => ({ ...toPlace(r)!, addresstype: r.addresstype ?? "" })),
 }));
-const sameCity = (a: Place, b: Place) =>
-  sameCityName(a.name, b.name) && sameCountry(a, b) && stateRelation(a, b) === "same" && sameTier(a, b);
 
 
 describe("search round-trip", () => {
@@ -32,19 +29,15 @@ describe("search round-trip", () => {
     expect(searches.length).toBeGreaterThan(40);
   });
 
-  it("a result that is the same city as a page never creates a new page", () => {
-    const splits = searches.flatMap((s) =>
-      s.results.filter((r) => sameCity(r, s.page) && land(r) === null).map((r) => `${s.query}: ${r.id} ${r.fullName}`),
+  it("a result lands on another page only when it carries that page's Wikidata", () => {
+    const unproven = searches.flatMap((s) =>
+      s.results.flatMap((r) => {
+        const id = land(r);
+        const p = id && id !== r.id ? byId.get(id) : undefined;
+        return p && !(r.wikidata && r.wikidata === p.wikidata) ? [`${s.query}: ${r.id} → ${p.id}`] : [];
+      }),
     );
-    expect(splits).toEqual([]);
-  });
-
-  it("all same-city results of one search land on the same page", () => {
-    const scattered = searches.flatMap((s) => {
-      const landed = new Set(s.results.filter((r) => sameCity(r, s.page)).map(land));
-      return landed.size > 1 ? [`${s.query}: ${[...landed].join(" / ")}`] : [];
-    });
-    expect(scattered).toEqual([]);
+    expect(unproven).toEqual([]);
   });
 
   it("no two pages in the plan are ones sign-up would join (pipeline = sign-up rules)", () => {
@@ -53,14 +46,6 @@ describe("search round-trip", () => {
       return r.kind === "match" ? [`${p.id} ${p.fullName} ⇒ ${r.pageId} by ${r.rule}`] : [];
     });
     expect(joinable).toEqual([]);
-  });
-
-  it("the entry the picker shows first lands on an existing page", () => {
-    const misses = searches.flatMap((s) => {
-      const first = pickerList(s.results)[0];
-      return first && sameCity(first, s.page) && land(first) === null ? [s.query] : [];
-    });
-    expect(misses).toEqual([]);
   });
 
   it("never merges across countries or states", () => {
@@ -75,11 +60,11 @@ describe("search round-trip", () => {
     expect(bad).toEqual([]);
   });
 
-  it("Paris and Toulouse siblings with identical labels join the city page", () => {
+  it("Paris's same-Wikidata sibling joins the city page; same-label siblings don't", () => {
     const at = (q: string, id: string) => land(searches.find((s) => s.query === q)!.results.find((r) => r.id === id)!);
     expect(at("Paris", "R7444")).toBe("R71525"); // suburb, same Wikidata
-    expect(at("Paris", "R1641193")).toBe("R71525"); // city_district, same label
-    expect(at("Toulouse", "R1649040")).toBe("R35738"); // Toulouse Métropole, same label
+    expect(at("Paris", "R1641193")).toBeNull(); // city_district, same label only
+    expect(at("Toulouse", "R1649040")).toBeNull(); // Toulouse Métropole, same label only
   });
 
   it("keeps a region separate from its city (New York State, Málaga province)", () => {

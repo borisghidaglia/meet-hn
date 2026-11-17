@@ -1,0 +1,4 @@
+{
+ "_note": "Manual re-keys Boris approved, copied from a scripts/places/osmCheck.ts proposal: a page whose OSM object was deleted moves onto its successor. Never done by a sign-up (docs/adr/0002 decision 15).",
+ "rekeys": []
+}

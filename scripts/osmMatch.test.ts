@@ -320,7 +320,7 @@ describe("buildPlan", () => {
     const p = await buildPlan(snap(["1,1", "2,2"], []), { "1,1": v("1,1", "exact", "R1"), "2,2": v("2,2", "exact", "R1") }, { merges: [], separate: [{ label: "s", members: ["1,1", "2,2"] }] });
     expect(p.violations.join()).toMatch(/must stay separate/);
   });
-  describe("pages sign-up would join are merged (same rules both sides)", () => {
+  describe("pages are merged only as sign-up would join them: same Wikidata, never name and area", () => {
     // Manchester: the city node and its boundary relation verify to two
     // different OSM objects, with different Wikidata and different labels.
     const at = (id: string, key: string, fullName: string): Verdict => {
@@ -339,12 +339,11 @@ describe("buildPlan", () => {
     const users: [string, string][] = [["a", "53.4794892,-2.2451148"], ["b", "53.4794892,-2.2451148"], ["c", "53.4424618,-2.2324547"]];
     const records = Object.keys(verdicts);
 
-    it("merges onto the page with the most people and moves the rest", async () => {
+    it("keeps Manchester's node and boundary apart (same name and area, different Wikidata)", async () => {
       const p = await buildPlan(snap(records, users), verdicts, none, undefined, geo("England"));
       expect(p.violations).toEqual([]);
-      expect(p.provenMerges).toEqual([{ canonical: "N294001443", members: [{ id: "R146656", rule: "same-city" }] }]);
-      expect(p.canonicals.N294001443!.users).toBe(3);
-      expect(p.aliases["53.4424618,-2.2324547"]).toBe("N294001443");
+      expect(p.provenMerges).toEqual([]);
+      expect(Object.keys(p.canonicals).sort()).toEqual(["N294001443", "R146656"]);
     });
     it("doesn't when the proof fails (different state)", async () => {
       const p = await buildPlan(snap(records, users), verdicts, none, undefined, geo("Scotland"));
@@ -358,21 +357,26 @@ describe("buildPlan", () => {
     });
   });
   describe("a record torn between candidates that are all the same page", () => {
-    // Paris: the pin is shared by R7444 (Q90) and R1641193 (same label) — both are Paris.
+    // Paris: the pin is shared by R7444 and N17807753 (both Q90), or by R7444
+    // and R1641193 (same label only, which proves nothing).
     const LABEL = "Paris, Ile-de-France, Metropolitan France, France";
     const exactParis: Verdict = { ...v("48.85,2.34", "exact", "R71525"), name: "Paris", countryCode: "fr" };
     exactParis.canonical = { ...exactParis.canonical!, name: "Paris", displayName: LABEL, cc: "fr" };
     const torn = (keys: string[]): Verdict => ({ ...v("48.8588,2.32", "unverified"), name: "Paris", countryCode: "fr", evidence: { cands: keys.map((key) => ({ key })) } });
     const meta = async (k: string) => ({ name: "Paris", fullName: k === "R999" ? "Paris, Lamar County, Texas, United States" : LABEL, countryCode: k === "R999" ? "us" : "fr", lat: 48.86, lon: 2.34 });
     const geo = async (keys: string[]) =>
-      new Map(keys.map((k) => [k, { lat: 48.86, lon: 2.34, bbox: [48.81, 48.91, 2.22, 2.47], placeType: k === "R71525" ? "city" : "suburb", state: "Ile-de-France", wikidata: k === "R71525" || k === "R7444" ? "Q90" : null }]));
+      new Map(keys.map((k) => [k, { lat: 48.86, lon: 2.34, bbox: [48.81, 48.91, 2.22, 2.47], placeType: k === "R71525" ? "city" : "suburb", state: "Ile-de-France", wikidata: ["R71525", "R7444", "N17807753"].includes(k) ? "Q90" : null }]));
     const snapP = snap(["48.85,2.34", "48.8588,2.32"], [["a", "48.85,2.34"], ["b", "48.8588,2.32"], ["c", "48.8588,2.32"]]);
 
     it("joins the page every candidate lands on", async () => {
-      const p = await buildPlan(snapP, { "48.85,2.34": exactParis, "48.8588,2.32": torn(["R7444", "R1641193"]) }, none, meta, geo);
+      const p = await buildPlan(snapP, { "48.85,2.34": exactParis, "48.8588,2.32": torn(["R7444", "N17807753"]) }, none, meta, geo);
       expect(p.violations).toEqual([]);
       expect(p.aliases["48.8588,2.32"]).toBe("R71525");
       expect(p.canonicals.R71525!.users).toBe(3);
+    });
+    it("stays its own place when a candidate shares only the label", async () => {
+      const p = await buildPlan(snapP, { "48.85,2.34": exactParis, "48.8588,2.32": torn(["R7444", "R1641193"]) }, none, meta, geo);
+      expect(p.aliases["48.8588,2.32"]).toBeUndefined();
     });
     it("stays its own place when one candidate lands elsewhere", async () => {
       const p = await buildPlan(snapP, { "48.85,2.34": exactParis, "48.8588,2.32": torn(["R7444", "R999"]) }, none, meta, geo);

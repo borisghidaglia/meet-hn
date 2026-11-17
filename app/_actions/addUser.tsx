@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { getHnUserAboutSection } from "@/app/_actions/common/hn";
 import { citiesChanged, getCity, saveCity } from "@/app/_db/City";
 import { saveSignUp } from "@/app/_db/Membership";
-import { logSuspect, rekeyPage, writeRedirect } from "@/app/_db/Place";
+import { logSuspect, writeRedirect } from "@/app/_db/Place";
 import { CityWithoutMetadata, FormCity, UserWithoutMetadata } from "@/app/_db/schema";
 import { planSignUp, SignUpPlan } from "@/app/_db/signUpPlan";
 import { cityPath } from "@/app/_lib/cityPath";
@@ -140,7 +140,6 @@ export const addUser = async (
 
 // Writes that make the pick land on its page, before the user is saved.
 async function applyPlan(plan: SignUpPlan, username: string) {
-  if (plan.rekey) await rekeyPage(plan.rekey.old, plan.rekey.successor, plan.rekey.reason, plan.dir.redirectMap);
   if (plan.redirect) await writeRedirect(plan.redirect.from, plan.redirect.to, plan.redirect.reason, plan.dir.redirectMap);
   if (plan.create) {
     await saveCity(plan.city).catch((e) => {

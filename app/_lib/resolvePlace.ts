@@ -4,30 +4,24 @@
 // sibling object for the same city) a newcomer's pick carries a different id,
 // and this is the one place where we notice. See ADR 0001.
 //
-// Order, first that applies:
+// Only provable same-place matches (docs/adr/0002 decisions 5 and 15); a
+// person otherwise lands exactly where they picked. First that applies:
 //   1. the pick's id is a live page                      → join it
 //   2. the pick's id is redirected                       → join the target
-//   3. same Wikidata QID and same tier, exactly one page → provable match
-//   4. identical label (display name), same country, same tier (region vs
-//      not), one box contains the other's pin, exactly one page → provable
-//      (Paris commune / city / city_district: identical labels, any type)
-//   5. same city name modulo wrappers (London / Greater London), both
-//      settlements (not a station or a district), same country AND same
-//      state, containment, exactly one page → provable
-//   6. otherwise a NEW page; nearby same-name pages are reported as suspected
-//      duplicates for a human, never merged.
-// Different states (Kansas City MO vs KS) are never a match nor a suspect.
+//   3. same Wikidata QID and same tier, exactly one page → the same place
+//   4. otherwise a NEW page. Nearby same-name pages are reported to Boris as
+//      suspected duplicates, never joined: names and areas prove nothing
+//      (rules joining identical labels, or London to Greater London, were
+//      dropped on 2026-11-17).
+// Different states (Kansas City MO vs KS) are not even a suspect.
 
 import { distanceKm, REGION_TYPES } from "./geo";
 import { Place } from "./nominatim";
 import { normName, sameCityName } from "./placeNames";
 
 export const SUSPECT_KM = 25;
-// Nominatim addresstypes of a settlement: what the same-city rule may join.
-const SETTLEMENT = new Set(["city", "town", "village", "hamlet", "municipality"]);
-const isSettlement = (p: Place) => !!p.placeType && SETTLEMENT.has(p.placeType);
 
-export type Rule = "wikidata" | "label" | "same-city";
+export type Rule = "wikidata";
 export type Resolution =
   | { kind: "page"; pageId: string }
   | { kind: "redirect"; pageId: string }
@@ -72,16 +66,6 @@ export function resolvePlace(pick: Place, dir: Directory): Resolution {
     const m = only(others.filter((p) => p.wikidata === pick.wikidata && sameTier(pick, p)));
     if (m) return { kind: "match", pageId: m.id, rule: "wikidata" };
   }
-  const byLabel = only(others.filter((p) => sameLabel(pick, p) && sameCountry(pick, p) && sameTier(pick, p) && contained(pick, p)));
-  if (byLabel) return { kind: "match", pageId: byLabel.id, rule: "label" };
-  const byName = only(
-    others.filter(
-      (p) => sameCityName(pick.name, p.name) && isSettlement(pick) && isSettlement(p) && sameCountry(pick, p) &&
-        stateRelation(pick, p) === "same" && contained(pick, p),
-    ),
-  );
-  if (byName) return { kind: "match", pageId: byName.id, rule: "same-city" };
-
   const suspects = others
     .filter(
       (p) => sameCountry(pick, p) && (sameCityName(pick.name, p.name) || sameLabel(pick, p) || (!!p.wikidata && p.wikidata === pick.wikidata)) &&
@@ -90,12 +74,11 @@ export function resolvePlace(pick: Place, dir: Directory): Resolution {
     .map((p) => ({
       pageId: p.id,
       reason: `same name "${p.name}" ${Math.round(distanceKm(pick, p))} km away, not provable (${[
-        !sameTier(pick, p) ? "region vs place" : !isSettlement(pick) || !isSettlement(p) ? "not both settlements" : null,
-        stateRelation(pick, p) === "unknown" ? "state unknown" : null,
-        !contained(pick, p) ? "no containment" : null,
+        !sameTier(pick, p) ? "region vs place" : null,
         p.wikidata && pick.wikidata && p.wikidata !== pick.wikidata ? "different Wikidata" : null,
         p.wikidata && p.wikidata === pick.wikidata ? "same Wikidata" : null,
-      ].filter(Boolean).join(", ") || "several candidates"})`,
+        !pick.wikidata || !p.wikidata ? "no Wikidata on one side" : null,
+      ].filter(Boolean).join(", ") || "several pages"})`,
     }));
   return { kind: "new", suspects };
 }

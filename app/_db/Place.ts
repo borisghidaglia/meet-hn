@@ -5,10 +5,10 @@ import "server-only";
 //   REDIRECT items              entityId = old id, `to` = live page id (one hop)
 //   SUSPECTED_DUPLICATE items   for Boris to review; never acted on automatically
 
-import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { updateTag, unstable_cache } from "next/cache";
 
-import { citiesChanged, DIRECTORY_TAG } from "@/app/_db/City";
+import { DIRECTORY_TAG } from "@/app/_db/City";
 import { docClient } from "@/app/_db/Client";
 import { City } from "@/app/_db/schema";
 import { cityGeo } from "@/app/_lib/geo";
@@ -89,7 +89,10 @@ export const getRedirect = async (id: string) => {
 };
 
 // Server-side re-fetch of an OSM object (never trust what the browser sent).
-// null = OSM no longer has it.
+// null = Nominatim has nothing for it. Never read that as "deleted": an
+// object whose tags were vandalised drops out of Nominatim too (Milan,
+// 2026-11-17). Whether an object still exists is asked of the OSM API, by
+// scripts/places/osmCheck.ts only.
 export const lookupOsm = unstable_cache(
   async (key: string): Promise<Place | null> => {
     if (!OSM_KEY.test(key)) return null;
@@ -142,66 +145,3 @@ export const placeToCity = (p: Place, createdAt: number, hackers = 0): City => (
   ...(p.placeType ? { placeType: p.placeType } : {}), ...(p.state ? { state: p.state } : {}),
   ...(p.wikidata ? { wikidata: p.wikidata } : {}),
 });
-
-// A page whose OSM object is gone is re-keyed onto its proven successor:
-// new CITY item, every user's cityId rewritten, old id redirected (one hop),
-// old item deleted, counter recomputed from user rows. Each step is
-// conditional/idempotent, so a crash midway is finished by simply re-running.
-export async function rekeyPage(old: City, successor: Place, reason: string, redirects: Map<string, string>) {
-  const newId = successor.id;
-  await docClient
-    .send(
-      new PutCommand({
-        TableName: TABLE(),
-        Item: {
-          entityType: "CITY", entityId: newId,
-          ...placeToCity(successor, old.createdAt),
-          ...(old.communityLinks ? { communityLinks: old.communityLinks } : {}),
-        },
-        ConditionExpression: "attribute_not_exists(entityId)",
-      }),
-    )
-    .catch((e) => {
-      if (e?.name !== "ConditionalCheckFailedException") throw e; // re-run: already created
-    });
-  const users = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE(), IndexName: "cityId-updatedAt-index",
-      KeyConditionExpression: "cityId = :c", ExpressionAttributeValues: { ":c": old.id },
-    }),
-  );
-  for (const u of users.Items ?? [])
-    await docClient
-      .send(
-        new UpdateCommand({
-          TableName: TABLE(), Key: { entityType: "USER", entityId: u.entityId },
-          UpdateExpression: "SET cityId = :n", ConditionExpression: "cityId = :o",
-          ExpressionAttributeValues: { ":n": newId, ":o": old.id },
-        }),
-      )
-      .catch((e) => {
-        if (e?.name !== "ConditionalCheckFailedException") throw e; // moved meanwhile
-      });
-  await writeRedirect(old.id, newId, reason, redirects);
-  await docClient.send(new DeleteCommand({ TableName: TABLE(), Key: { entityType: "CITY", entityId: old.id } }));
-  await recountHackers(newId);
-  citiesChanged();
-  for (const t of [encodeURIComponent(old.id), encodeURIComponent(newId), `${encodeURIComponent(old.id)}-users`, `${encodeURIComponent(newId)}-users`])
-    updateTag(t);
-}
-
-export async function recountHackers(cityId: string) {
-  const r = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE(), IndexName: "cityId-updatedAt-index", Select: "COUNT",
-      KeyConditionExpression: "cityId = :c", ExpressionAttributeValues: { ":c": cityId },
-    }),
-  );
-  await docClient.send(
-    new UpdateCommand({
-      TableName: TABLE(), Key: { entityType: "CITY", entityId: cityId },
-      UpdateExpression: "SET hackers = :n", ConditionExpression: "attribute_exists(entityId)",
-      ExpressionAttributeValues: { ":n": r.Count ?? 0 },
-    }),
-  );
-}
