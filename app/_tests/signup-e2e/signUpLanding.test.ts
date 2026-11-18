@@ -215,6 +215,8 @@ test('"Live here? Join" moves a listed user: one row, old page -1, new page +1',
   await page.getByRole("link", { name: "Live here? Join" }).click();
   await expect(page.getByText(/You’re listed in|You're listed in/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/You stay listed there until/)).toBeVisible();
+  // One thing to paste: the form's text block, not a second copy of the link.
+  await expect(page.getByTestId("move-notice").getByRole("button")).toHaveCount(0);
   const second = await pasteAndSubmit(page, user);
   expect(second.linkId).toBe(to);
 

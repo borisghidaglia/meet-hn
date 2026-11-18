@@ -485,9 +485,10 @@ function SignUpFormShell() {
 
 // "Live here? Join" opened the form for a user listed on another page: say
 // where they are listed, that nothing has moved yet, and what moves them
-// (decision 3, docs/adr/0002). Names wrap; links break anywhere.
+// (decision 3, docs/adr/0002). It points at the form's one text block to
+// paste, never a second copy of the link: pasting the block whole keeps its
+// line breaks, which the server reads. Names wrap; links break anywhere.
 function MoveNotice({ from, to }: { from: City; to: FormCity }) {
-  const link = `meet.hn${decodeURI(cityPath(to))}`;
   const oldLink = `meet.hn${decodeURI(cityPath(from))}`;
   const name = (c: { name: string; country?: string }) =>
     c.country ? `${c.name}, ${c.country}` : c.name;
@@ -503,15 +504,13 @@ function MoveNotice({ from, to }: { from: City; to: FormCity }) {
         &ldquo;Join&rdquo;:
       </p>
       <ol className="list-decimal space-y-1 pl-5">
+        <li>Copy the whole text block below with its copy button.</li>
         <li>
-          In your HN profile&apos;s &ldquo;about&rdquo;, replace{" "}
-          <code className="[overflow-wrap:anywhere]">{oldLink}</code> with the new link:
-          <span className="mt-1 flex items-center gap-1 rounded-sm border border-[#aaaaa4e3] bg-[#e3e3dce3] px-2 py-1">
-            <code className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">
-              {link}
-            </code>
-            <CopyToClipboardBtn text={link} className="shrink-0 fill-black p-1" />
-          </span>
+          In your HN profile&apos;s &ldquo;about&rdquo;, select your old
+          meet.hn text, from{" "}
+          <code className="[overflow-wrap:anywhere]">{oldLink}</code> down to
+          its <code>---</code> line if it has one, and paste over it, as is:
+          its line breaks matter.
         </li>
         <li>Press &ldquo;Join&rdquo; below.</li>
       </ol>
