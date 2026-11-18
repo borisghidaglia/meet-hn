@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Place } from "./nominatim";
-import { placeLabel, profileMismatchMessage } from "./profileLink";
+import { noHnProfileMessage, noMeetHnLinkMessage, placeLabel, profileMismatchMessage } from "./profileLink";
 
 const cities = new Map([["R35738", { name: "Toulouse" }], ["R71525", { name: "Paris" }]]);
 const redirects = new Map([["43.6044622,1.4442469", "R35738"], ["fr-Toulouse", "R35738"]]);
@@ -21,5 +21,22 @@ describe("profileMismatchMessage", () => {
   });
   it("falls back to the picked id when the pick has no name yet", () => {
     expect(profileMismatchMessage("R35738", { id: "N123" }, dir)).toContain("but you picked N123.");
+  });
+});
+
+describe("the messages before any link is read", () => {
+  it("says what was checked, what is missing, and that HN can lag", () => {
+    expect(noHnProfileMessage("pg")).toBe(
+      "We couldn't find the HN profile pg. Check the spelling of your HN username. " +
+        "If you just created your account, HN can take a minute to show it: wait a moment, then try again.",
+    );
+    expect(noMeetHnLinkMessage("pg", "empty")).toBe(
+      'We checked the "about" of the HN profile pg: it\'s empty, so it has no meet.hn link yet. ' +
+        "Paste your meet.hn text into it and save. If you just did, HN can take a minute to show it: wait a moment, then try again.",
+    );
+    expect(noMeetHnLinkMessage("pg", "no link")).toBe(
+      'We checked the "about" of the HN profile pg: it has no meet.hn link yet. ' +
+        "Paste your meet.hn text into it and save. If you just did, HN can take a minute to show it: wait a moment, then try again.",
+    );
   });
 });

@@ -4,7 +4,7 @@ import { decode } from "he";
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { getHnUserAboutSection } from "@/app/_actions/common/hn";
+import { getHnUser } from "@/app/_actions/common/hn";
 import { citiesChanged, getCity, saveCity } from "@/app/_db/City";
 import { saveSignUp } from "@/app/_db/Membership";
 import { logSuspect, writeRedirect } from "@/app/_db/Place";
@@ -12,7 +12,11 @@ import { CityWithoutMetadata, FormCity, UserWithoutMetadata } from "@/app/_db/sc
 import { planSignUp, SignUpPlan } from "@/app/_db/signUpPlan";
 import { cityPath } from "@/app/_lib/cityPath";
 import { landingPath } from "@/app/_lib/landing";
-import { profileMismatchMessage } from "@/app/_lib/profileLink";
+import {
+  noHnProfileMessage,
+  noMeetHnLinkMessage,
+  profileMismatchMessage,
+} from "@/app/_lib/profileLink";
 import { landsOn } from "@/app/_lib/resolvePlace";
 import { notifySuspects, notifyUserAddition } from "@/app/_lib/telegram";
 import { ExternalLink } from "@/components/ui/ExternalLink";
@@ -31,19 +35,12 @@ export const addUser = async (
     };
   if (!formCity) return { success: false, message: "City not found." };
 
-  const about = await getHnUserAboutSection(username);
-
-  if (about === undefined)
-    return {
-      success: false,
-      message: (
-        <p>
-          No about section for this HN user.{" "}
-          <b>Waiting a minute to let HN API update.</b>
-        </p>
-      ),
-      wait: true,
-    };
+  // No cooldown: the message says what is missing, and that HN can lag.
+  const hnUser = await getHnUser(username);
+  if (!hnUser) return { success: false, message: noHnProfileMessage(username) };
+  const about = hnUser.about;
+  if (!about?.trim())
+    return { success: false, message: noMeetHnLinkMessage(username, "empty") };
 
   const decodedAbout = decode(about);
 
@@ -55,16 +52,7 @@ export const addUser = async (
   );
 
   if (!fullMeetHnData && !cityOnlyMeetHnData)
-    return {
-      success: false,
-      message: (
-        <p>
-          No meet.hn data found for this HN user.{" "}
-          <b>Waiting a minute to let HN API update.</b>
-        </p>
-      ),
-      wait: true,
-    };
+    return { success: false, message: noMeetHnLinkMessage(username, "no link") };
 
   const userCityParams = decodedAbout.match(/meet\.hn\/city\/([^<\s]+)/);
   if (!userCityParams || userCityParams.length < 2)

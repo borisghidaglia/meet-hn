@@ -39,12 +39,11 @@ import type { AboutBlock } from "@/components/parseAboutText";
 
 const loadClientUser = () => import("@/app/_db/User.client");
 
-// Dev only, left out of production builds: Cmd+V of a meet.hn block, with no
-// field focused, fills the form (components/DevPasteBlock.tsx).
-const DevPasteBlock =
-  process.env.NODE_ENV === "development"
-    ? dynamic(() => import("@/components/DevPasteBlock"), { ssr: false })
-    : null;
+// Cmd+V of a meet.hn block, with no field focused, fills the form
+// (components/PasteBlock.tsx). Loaded after the form, off its first JS.
+const PasteBlock = dynamic(() => import("@/components/PasteBlock"), {
+  ssr: false,
+});
 
 type FormState = {
   username: string;
@@ -161,16 +160,6 @@ function SignUpFormClient() {
     undefined,
   );
 
-  // Form control state
-  const [isFormDisabled, setIsFormDisabled] = useState(false);
-  useEffect(() => {
-    if (!formState?.wait) return;
-    setIsFormDisabled(true);
-    const timer = setTimeout(() => setIsFormDisabled(false), 1000 * 60);
-
-    return () => clearTimeout(timer);
-  }, [formState]);
-
   const handleSocialChange = (name: Social["name"]) => {
     const newSelectedSocialsNameToValue = selectedSocialsNamesToValue ?? {};
 
@@ -192,8 +181,9 @@ function SignUpFormClient() {
       ? setSelectedTags(selectedTags.filter((t) => t !== selectedTag))
       : setSelectedTags([...selectedTags, selectedTag]);
 
-  // The dev paste: the block's place (resolved as ?place= is), socials and
-  // interests. The username stays as typed: the block doesn't have it.
+  // A pasted block (PasteBlock): the block's place (resolved as ?place= is),
+  // socials and interests. The username stays as typed: the block doesn't
+  // have it.
   const fillFromBlock = (block: AboutBlock) => {
     setIsResolving(true);
     void resolveAndShow({
@@ -264,7 +254,7 @@ function SignUpFormClient() {
 
   return (
     <form action={formAction} className="flex max-w-xl flex-col gap-2">
-      {DevPasteBlock && <DevPasteBlock onBlock={fillFromBlock} />}
+      <PasteBlock onBlock={fillFromBlock} />
       {/* Two main inputs */}
       <div className="grid grid-cols-1 grid-rows-1">
         <Input
@@ -397,7 +387,6 @@ function SignUpFormClient() {
         <SubmitButton
           className="bg-[#ff6602] hover:bg-[#e15b02]"
           disabled={
-            isFormDisabled ||
             isResolving ||
             username === "" ||
             city === undefined

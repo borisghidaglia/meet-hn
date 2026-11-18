@@ -14,3 +14,15 @@ export function placeLabel(id: string, dir: Pages) {
 export const profileMismatchMessage = (hnId: string, picked: { id: string; name?: string }, dir: Pages) =>
   `Your HN profile links to ${placeLabel(hnId, dir)}, but you picked ${picked.name?.trim() ? `${picked.name.trim()} (${picked.id})` : picked.id}. ` +
   "If you just changed your profile, HN can take a minute to show it: wait a moment, then try again.";
+
+// Before any link is read: no such profile, or no meet.hn link in its "about".
+const HN_DELAY = "HN can take a minute to show it: wait a moment, then try again.";
+
+export const noHnProfileMessage = (username: string) =>
+  `We couldn't find the HN profile ${username}. Check the spelling of your HN username. ` +
+  `If you just created your account, ${HN_DELAY}`;
+
+export const noMeetHnLinkMessage = (username: string, about: "empty" | "no link") =>
+  `We checked the "about" of the HN profile ${username}: ` +
+  (about === "empty" ? "it's empty, so it has no meet.hn link yet. " : "it has no meet.hn link yet. ") +
+  `Paste your meet.hn text into it and save. If you just did, ${HN_DELAY}`;

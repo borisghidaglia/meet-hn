@@ -4,10 +4,10 @@ import { useEffect, useEffectEvent } from "react";
 
 import { AboutBlock, parseAboutText } from "@/components/parseAboutText";
 
-// Dev only (components/SignUpForm.tsx loads it only in development): Cmd+V
-// with no field focused, of a meet.hn block (what users paste into their HN
-// "about"), fills the form from it. Any other text is left alone.
-export default function DevPasteBlock({
+// Cmd+V on the sign-up form with no field focused, of a meet.hn block (what
+// users paste into their HN "about"), fills the form from it. Any other text,
+// or a paste into a field, is left alone.
+export default function PasteBlock({
   onBlock,
 }: {
   onBlock: (block: AboutBlock) => void;

@@ -4,7 +4,7 @@ import { parseTags } from "@/components/Tags";
 // The reverse of components/aboutText.ts: a block as users paste it into
 // their HN "about" (the place's link, then optionally socials, interests and a
 // "---" line), back to what the form holds. Anything else is not a block:
-// undefined. Used only by the dev paste (components/DevPasteBlock.tsx).
+// undefined. Used by the form's paste (components/PasteBlock.tsx).
 export type AboutBlock = {
   placeId: string;
   socials: [name: Social["name"], value: string][];
