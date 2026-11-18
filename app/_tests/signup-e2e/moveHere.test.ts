@@ -147,6 +147,33 @@ test.describe("desktop", () => {
     await expect(page.getByTestId("move-panel")).toHaveCount(0);
   });
 
+  test("a landing saves its place in the form, and an open form shows it", async ({ page, context }) => {
+    // Listed in Paris (a sign-up landed there: the saved form says Paris).
+    const user = await listedInParis(page, "landing");
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("signUpFormState") ?? "null"));
+    await expect.poll(async () => (await saved())?.city?.id).toBe(PARIS);
+
+    // A form open in another tab, then saved with an old place, as before a
+    // move; the form in that tab shows Toulouse.
+    const form = await context.newPage();
+    await form.goto(`/?place=${TOULOUSE}`);
+    await expect(form.getByPlaceholder("HN username")).toHaveValue(user, { timeout: 30_000 });
+    await expect(form.getByText("meet.hn/city/R35738/Toulouse").first()).toBeVisible({ timeout: 20_000 });
+
+    // Landing on Paris with ?me= (where a move to Paris lands): the saved form
+    // says Paris, with their socials and interests, and the open form follows.
+    await page.goto(`/city/${PARIS}/Paris?me=${user}`);
+    await expect.poll(async () => (await saved())?.city?.id, { timeout: 20_000 }).toBe(PARIS);
+    const after = await saved();
+    expect(after.username).toBe(user);
+    expect(after.selectedTags).toEqual(["Startups", "Web Development"]);
+    expect(after.selectedSocialsNamesToValue).toEqual({ Github: `github.com/${user}` });
+    await expect(form.getByText("meet.hn/city/R71525/Paris").first()).toBeVisible({ timeout: 20_000 });
+    // ...and it doesn't write its older state back.
+    await form.waitForTimeout(1000);
+    expect((await saved())?.city?.id).toBe(PARIS);
+  });
+
   test("listed on this page: no pill", async ({ page }) => {
     const user = await listedInParis(page, "here");
     await page.goto(`/city/${PARIS}/Paris`);

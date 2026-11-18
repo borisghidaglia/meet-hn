@@ -23,7 +23,10 @@ import { CitySelector } from "@/components/CitySelector";
 import { aboutLines } from "@/components/aboutText";
 import { CopyToClipboardBtn } from "@/components/CopyToClipboardBtn";
 import { useSetPickedPlace } from "@/components/PickedPlace";
-import { SIGN_UP_FORM_KEY } from "@/components/signUpFormState";
+import {
+  SIGN_UP_FORM_KEY,
+  SavedSignUpForm,
+} from "@/components/signUpFormState";
 import {
   getBareValue,
   getSavedValue,
@@ -45,11 +48,8 @@ const PasteBlock = dynamic(() => import("@/components/PasteBlock"), {
   ssr: false,
 });
 
-type FormState = {
-  username: string;
-  city: FormCity | undefined; // the page the pick resolved to (+ pickId)
+type FormState = SavedSignUpForm & {
   selectedSocialsNamesToValue?: { [key in Social["name"]]?: string };
-  selectedTags: string[];
 };
 
 const initialState: FormState = {
@@ -139,20 +139,17 @@ function SignUpFormClient() {
   const [selectedTags, setSelectedTags] = useState<FormState["selectedTags"]>(
     localState.selectedTags,
   );
+  // Saved on the user's own changes only: a save that followed the stored
+  // value (the setter changes with it) wrote this tab's older state over what
+  // another tab, or a landing after a move, had just saved.
+  const lastSaved = useRef<string | null>(null);
+  const save = useEffectEvent((state: FormState) => {
+    lastSaved.current = JSON.stringify(state);
+    saveStateToLocalStorage(state);
+  });
   useEffect(() => {
-    saveStateToLocalStorage({
-      username,
-      city,
-      selectedSocialsNamesToValue,
-      selectedTags,
-    });
-  }, [
-    username,
-    city,
-    selectedSocialsNamesToValue,
-    selectedTags,
-    saveStateToLocalStorage,
-  ]);
+    save({ username, city, selectedSocialsNamesToValue, selectedTags });
+  }, [username, city, selectedSocialsNamesToValue, selectedTags]);
 
   // Form action
   const [formState, formAction] = useActionState(
@@ -229,6 +226,26 @@ function SignUpFormClient() {
     }, 300),
     [],
   );
+  // Saved elsewhere (another tab, or a place page after a sign-up or a move:
+  // components/PlaceSignUp.tsx): the form shows that instead.
+  // By the stored string: useLocalStorage parses a new object each render.
+  const stored = JSON.stringify(localState);
+  const [usernameKey, setUsernameKey] = useState(0);
+  useEffect(() => {
+    if (stored === lastSaved.current) return;
+    setCity(localState.city);
+    setSelectedSocialsNamesToValue(localState.selectedSocialsNamesToValue);
+    setSelectedTags(localState.selectedTags ?? []);
+    if (localState.username !== username) {
+      setUsername(localState.username);
+      setUsernameKey((k) => k + 1); // the input is uncontrolled
+      setKnownUser(undefined);
+      if (localState.username) debouncedGetUser(localState.username);
+    }
+    // Only on a new stored value; the fields are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stored]);
+
   // A username saved from an earlier visit is looked up once, like a typed one.
   const onSavedUsername = useEffectEvent(() => {
     if (username) debouncedGetUser(username);
@@ -258,6 +275,7 @@ function SignUpFormClient() {
       {/* Two main inputs */}
       <div className="grid grid-cols-1 grid-rows-1">
         <Input
+          key={usernameKey}
           className="border-[#99999a] [grid-area:1/1]"
           name="username"
           type="text"

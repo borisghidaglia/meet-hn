@@ -47,7 +47,12 @@ hold at planet scale.
    and the form ignores a `from` parameter.
    Success, from the panel or the form, lands on the place's page with fresh
    data and `?me=<username>`: the page scrolls to their row, highlights it
-   for two seconds, then drops the parameter.
+   for two seconds, then drops the parameter. Once the page confirms that
+   the username saved in this browser is listed there, it saves the form as
+   that place with their socials and interests as listed, so the form never
+   shows the old place's link (pasting it back would move them back). An
+   open form (another tab) takes up what is saved instead of writing its own
+   older state over it.
    The form's button says "Join" ("Save" for a user already listed on the
    picked place). Nothing implies the move is done before the HN profile
    links the new place and the user confirms. Places not on meet.hn yet
