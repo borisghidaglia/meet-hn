@@ -11,6 +11,7 @@ import { getUsers } from "@/app/_db/User";
 import { getClientUser } from "@/app/_db/User.client";
 import { cityGeo } from "@/app/_lib/geo";
 import { cityPath, citySlug } from "@/app/_lib/cityPath";
+import { mapPlaces } from "@/app/_lib/mapCity";
 import { getFlagEmoji } from "@/app/_lib/flag";
 import { siteOpenGraph } from "@/app/_lib/site";
 import {
@@ -19,7 +20,11 @@ import {
   Separator,
   UserGrid,
 } from "@/components/CityList";
-import { MAP_PREVIEW_CITY_ATTR, parseAtParam } from "@/app/_lib/mapView";
+import {
+  MAP_PREVIEW_CITY_ATTR,
+  parseAtParam,
+  placeZoom,
+} from "@/app/_lib/mapView";
 import { HighlightMe } from "@/components/HighlightMe";
 import { PlaceSignUp } from "@/components/PlaceSignUp";
 import { Socials } from "@/components/Socials";
@@ -112,11 +117,15 @@ export default async function CityPage({
   }
 
   // Read by the map preview (components/MapPreview.tsx) so it opens on this
-  // city, as the map does.
+  // city, at its zoom, as the map does (components/MapContainer.tsx: the
+  // same zoom from the same list).
   const geo = cityGeo(selectedCity);
+  const cities = await getCities(); // the map's list (components/MapComponent.tsx)
   const previewCity =
     geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lon)
-      ? { [MAP_PREVIEW_CITY_ATTR]: `${geo.lat},${geo.lon}` }
+      ? {
+          [MAP_PREVIEW_CITY_ATTR]: `${geo.lat},${geo.lon},${placeZoom(geo, mapPlaces(cities))}`,
+        }
       : {};
 
   const users = (await getUsers(selectedCity.id)).map(getClientUser);

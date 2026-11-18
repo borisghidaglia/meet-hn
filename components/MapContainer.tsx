@@ -11,14 +11,16 @@ import {
 } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 
 import { markMapReady } from "@/app/_lib/mapReady";
 import {
   CITY_ZOOM,
   getCoordinatesFromRegion,
   MAP_PREVIEW_ID,
+  MAX_PLACE_ZOOM,
   parseAtParam,
+  placeZoom,
   REGION_ZOOM,
   TILE_URL,
   WORLD_BOUNDS,
@@ -27,7 +29,7 @@ import { cityGeo } from "@/app/_lib/geo";
 
 import iconSrc from "@/public/logo.svg";
 
-import { MapCity } from "@/app/_lib/mapCity";
+import { MapCity, mapPlaces } from "@/app/_lib/mapCity";
 import { cityPath } from "@/app/_lib/cityPath";
 import { useGoToCity, usePendingCity } from "@/components/PendingCity";
 import { usePickedPlace } from "@/components/PickedPlace";
@@ -58,6 +60,14 @@ export default function MapContainer({
   const pendingCity = usePendingCity();
   const picked = usePickedPlace();
   const markersRef = useRef<CityMarker[]>([]);
+  // Where the markers are, for the zoom a place is shown at (placeZoom: the
+  // page's preview uses the same list).
+  const places = useMemo(() => mapPlaces(cities), [cities]);
+  // An Effect Event: a new city list (after a sign-up) does not move the map.
+  const centerOnPlace = useEffectEvent((coords: [number, number]) => {
+    if (mapContainerRef.current)
+      centerOn(mapContainerRef.current, coords, places);
+  });
   // /?at=lat,lon: where an empty place's page sends its visitors. The map is
   // client-only, so reading it here keeps the home page static.
   const atParam = useSearchParams().get("at");
@@ -70,7 +80,7 @@ export default function MapContainer({
   // Navigating supersedes the other navigation (Next drops its result).
   const onMarkerClick = useEffectEvent(
     (city: MapCity, coords: [number, number]) => {
-      if (mapContainerRef.current) centerOn(mapContainerRef.current, coords);
+      centerOnPlace(coords);
       if (city.id !== (pendingCity?.id ?? selectedCityId)) goToCity(city);
     },
   );
@@ -91,18 +101,18 @@ export default function MapContainer({
     // ?at=, else the visitor's region.
     const userCoord = getCoordinatesFromRegion();
     const at = parseAtParam(atParam);
-    const cityCoords =
-      (selectedCity && getCityCoords(selectedCity)) ??
-      (at ? ([at.lat, at.lon] as [number, number]) : undefined);
+    const cityCoords = selectedCity && getCityCoords(selectedCity);
+    const [center, zoom]: [[number, number], number] = cityCoords
+      ? [cityCoords, placeZoom({ lat: cityCoords[0], lon: cityCoords[1] }, places)]
+      : at
+        ? [[at.lat, at.lon], CITY_ZOOM]
+        : [[userCoord.lat, userCoord.lon], REGION_ZOOM];
     const mapContainer = leafletMap(mapRef.current, {
       maxBounds: new LatLngBounds(WORLD_BOUNDS),
-      // Animate zooms of up to 6 levels (Leaflet's default is 4) so moving
+      // Animate zooms of any depth (Leaflet's default is 4 levels) so moving
       // to a city from a world view is animated too (see centerOn).
-      zoomAnimationThreshold: 6,
-    }).setView(
-      cityCoords ?? [userCoord.lat, userCoord.lon],
-      cityCoords ? CITY_ZOOM : REGION_ZOOM,
-    );
+      zoomAnimationThreshold: MAX_PLACE_ZOOM,
+    }).setView(center, zoom);
 
     mapContainerRef.current = mapContainer;
 
@@ -147,8 +157,7 @@ export default function MapContainer({
     const selectedCityCoords = getCityCoords(selectedCity);
     if (!selectedCityCoords) return;
 
-    if (mapContainerRef.current)
-      centerOn(mapContainerRef.current, selectedCityCoords);
+    centerOnPlace(selectedCityCoords);
   }, [selectedCity]);
 
   // A later ?at= (an empty page reached by a link in the site, redirected
@@ -272,7 +281,7 @@ export default function MapContainer({
     const existing = markersRef.current.find((m) => m.city.id === picked.id);
     if (existing) {
       const { lat, lng } = existing.getLatLng();
-      centerOn(map, [lat, lng]);
+      centerOnPlace([lat, lng]);
       existing.openTooltip();
       return () => {
         existing.closeTooltip();
@@ -281,7 +290,7 @@ export default function MapContainer({
     const { lat, lon } = picked;
     if (lat === undefined || lon === undefined) return;
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-    centerOn(map, [lat, lon]);
+    centerOnPlace([lat, lon]);
     const pin = marker([lat, lon], {
       icon: icon({
         iconUrl: iconSrc.src,
@@ -307,12 +316,20 @@ export default function MapContainer({
   return <div ref={mapRef} className={className} />;
 }
 
-// Center the map on a city. Never zooms out (the old tiles would be dropped
+// Center the map on a city, close enough that it stands apart from its
+// neighbours (placeZoom), or on a spot (?at=) at CITY_ZOOM. Never zooms out (the old tiles would be dropped
 // before the new ones load: the whole map went grey for ~400 ms), and always
 // animates (Leaflet otherwise resets the view, also grey, when the city is
 // more than a screen away or more than zoomAnimationThreshold levels deep).
-function centerOn(map: LeafletMapClass, coords: [number, number]) {
-  map.setView(coords, Math.max(map.getZoom(), CITY_ZOOM), { animate: true });
+function centerOn(
+  map: LeafletMapClass,
+  coords: [number, number],
+  places?: { lat: number; lon: number }[],
+) {
+  const zoom = places
+    ? placeZoom({ lat: coords[0], lon: coords[1] }, places)
+    : CITY_ZOOM;
+  map.setView(coords, Math.max(map.getZoom(), zoom), { animate: true });
 }
 
 // OSM-keyed pages (R71525) store lat/lon as fields; legacy ids are "lat,lon".

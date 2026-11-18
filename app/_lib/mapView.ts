@@ -4,7 +4,14 @@
 
 export const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 export const REGION_ZOOM = 3;
+// The least a place is shown at, and the most: a place with close
+// neighbours is shown closer (placeZoom).
 export const CITY_ZOOM = 6;
+export const MAX_PLACE_ZOOM = 13;
+// How far apart, in pixels, a place's marker and its nearest neighbour's
+// centres must be for the two to stand apart: the largest marker (40px) plus
+// a gap.
+export const PLACE_SPACING_PX = 48;
 // [[south, west], [north, east]]
 export const WORLD_BOUNDS: [[number, number], [number, number]] = [
   [-88, -180],
@@ -48,9 +55,36 @@ export function parseAtParam(value: string | null) {
   return { lat: lat, lon: lon };
 }
 
+// The zoom a place is shown at: the first from CITY_ZOOM at which its nearest
+// neighbour on the map is PLACE_SPACING_PX away, up to MAX_PLACE_ZOOM, so in
+// a crowded area the place the map is centred on is the one in the middle,
+// not one of a cluster. Distances in Leaflet's pixels (Web Mercator, which
+// double with each zoom level). A neighbour at the very same spot (the place
+// itself) is skipped. The same on the server (the preview's zoom, below) and
+// in the browser (Leaflet's), from the same list.
+export function placeZoom(
+  at: { lat: number; lon: number },
+  places: Iterable<{ lat: number; lon: number }>,
+) {
+  const px = (lat: number, lon: number): [number, number] => {
+    const s = Math.sin((Math.max(-85.0511287798, Math.min(85.0511287798, lat)) * Math.PI) / 180);
+    return [256 * (lon / 360 + 0.5), 256 * (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI))];
+  };
+  const [x, y] = px(at.lat, at.lon);
+  let nearest = Infinity;
+  for (const p of places) {
+    const [px2, py2] = px(p.lat, p.lon);
+    const d = Math.hypot(px2 - x, py2 - y);
+    if (d > 0 && d < nearest) nearest = d;
+  }
+  const zoom = Math.ceil(Math.log2(PLACE_SPACING_PX / nearest));
+  return Math.min(MAX_PLACE_ZOOM, Math.max(CITY_ZOOM, zoom));
+}
+
 export const MAP_PREVIEW_ID = "map-preview";
-// A city page puts "lat,lon" in this attribute (its HTML comes before the
-// map's), so the preview opens on the city like the map does. Elsewhere,
+// A city page puts "lat,lon,zoom" in this attribute (its HTML comes before
+// the map's; zoom from placeZoom), so the preview opens on the city like the
+// map does. Elsewhere,
 // ?at= (parseAtParam) does the same.
 export const MAP_PREVIEW_CITY_ATTR = "data-map-preview-city";
 
@@ -65,7 +99,7 @@ var el=document.getElementById(${JSON.stringify(MAP_PREVIEW_ID)});
 var W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;
 var ce=document.querySelector("[${MAP_PREVIEW_CITY_ATTR}]"),c=ce&&ce.getAttribute(${JSON.stringify(MAP_PREVIEW_CITY_ATTR)}).split(",").map(Number),z;
 var A=(${parseAtParam})(new URLSearchParams(location.search).get("at"));
-if(c&&c.length===2&&isFinite(c[0])&&isFinite(c[1])){z=${CITY_ZOOM}}else if(A){c=[A.lat,A.lon];z=${CITY_ZOOM}}else{
+if(c&&c.length===3&&isFinite(c[0])&&isFinite(c[1])&&c[2]>=${CITY_ZOOM}&&c[2]<=${MAX_PLACE_ZOOM}){z=c[2];c=[c[0],c[1]]}else if(A){c=[A.lat,A.lon];z=${CITY_ZOOM}}else{
 var R=${JSON.stringify(REGION_COORDINATES)},r=R[Intl.DateTimeFormat().resolvedOptions().timeZone.split("/")[0]]||R.Europe;
 c=[r.lat,r.lon];z=${REGION_ZOOM}}
 var S=256*Math.pow(2,z),E=6378137,d=Math.PI/180,k=0.5/(Math.PI*E);
