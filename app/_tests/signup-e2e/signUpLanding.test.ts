@@ -134,9 +134,11 @@ test("a brand-new small town creates exactly one new page", async ({ page }) => 
   for (const town of towns) {
     const user = username("town");
     await search(page, user, town);
+    // Already on meet.hn (an earlier run added it): only "On meet.hn" shows.
+    await expect(page.locator("[cmdk-group]").first()).toBeVisible({ timeout: 20_000 });
+    if (await page.locator("[cmdk-group]").filter({ hasText: "On meet.hn" }).count()) continue;
     const first = page.locator("[cmdk-group]").filter({ hasText: "New places" }).locator("[cmdk-item]").first();
     await expect(first).toBeVisible({ timeout: 20_000 });
-    if (await page.locator("[cmdk-group]").filter({ hasText: "On meet.hn" }).count()) continue;
 
     await first.click();
     const { linkId, submit } = await pasteAndSubmit(page, user);
@@ -201,42 +203,7 @@ test('a "new" entry that is really an existing page joins it, no duplicate', asy
   for (const id of newKeys(before.redirects, after.redirects)) expect(after.redirects.get(id)!.to).toBe("R71525");
 });
 
-test('"Live here? Join" moves a listed user: one row, old page -1, new page +1', async ({ page }) => {
-  const user = username("move");
-  await search(page, user, "Paris");
-  await page.locator("[cmdk-group]").filter({ hasText: "On meet.hn" }).locator("[cmdk-item]").first().click();
-  const first = await pasteAndSubmit(page, user);
-  const from = await first.submit();
-
-  const places = (await (await page.request.get("/places.json")).json()) as { id: string; name: string; hackers: number }[];
-  const to = places.filter((p) => p.name === "Barcelona").sort((a, b) => b.hackers - a.hackers)[0]!.id;
-  await page.goto(`/city/${to}`);
-  // The form's saved username is listed, on another page: the same "Live here? Join".
-  await page.getByRole("link", { name: "Live here? Join" }).click();
-  await expect(page.getByText(/You’re listed in|You're listed in/)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/You stay listed there until/)).toBeVisible();
-  // One thing to paste: the form's text block, not a second copy of the link.
-  await expect(page.getByTestId("move-notice").getByRole("button")).toHaveCount(0);
-  const second = await pasteAndSubmit(page, user);
-  expect(second.linkId).toBe(to);
-
-  const before = await snapshot();
-  const landed = await second.submit();
-  const after = await snapshot();
-
-  expect(landed).toBe(to);
-  const row = await getUser(user);
-  expect(row?.cityId).toBe(to);
-  expect(row?.createdAt).toBeLessThan(row?.updatedAt); // the same user, kept, not a new one
-  expect(cityDiff(before.cities, after.cities)).toEqual({
-    changed: [
-      { id: from, from: before.cities.get(from)!.hackers, to: before.cities.get(from)!.hackers - 1 },
-      { id: to, from: before.cities.get(to)!.hackers, to: before.cities.get(to)!.hackers + 1 },
-    ].sort((a, b) => [...after.cities.keys()].indexOf(a.id) - [...after.cities.keys()].indexOf(b.id)),
-    added: [],
-    removed: [],
-  });
-});
+// Moving a listed user from a place page: moveHere.test.ts.
 
 test("an empty page sends its visitors to the map, centred on it", async ({ page }) => {
   const cities = await all("CITY");

@@ -20,6 +20,7 @@ import { City, DbUser, FormCity } from "@/app/_db/schema";
 import { cityPath } from "@/app/_lib/cityPath";
 import { cn, debounce } from "@/app/_lib/utils";
 import { CitySelector } from "@/components/CitySelector";
+import { aboutLines } from "@/components/aboutText";
 import { CopyToClipboardBtn } from "@/components/CopyToClipboardBtn";
 import { useSetPickedPlace } from "@/components/PickedPlace";
 import { SIGN_UP_FORM_KEY } from "@/components/signUpFormState";
@@ -240,30 +241,8 @@ function SignUpFormClient() {
   ) as [Social["name"], string][];
   const sortedSelectedTags = selectedTags.sort();
 
-  // Based on state, we create the content users will be able to copy
-  // paste to their HN account
-  const areSomeSocialsSelected = selectedSocialsNamesToValue
-    ? sortedSelectedSocials.length > 0 &&
-      sortedSelectedSocials.some(
-        ([name, value]) => value !== "" && value !== undefined,
-      )
-    : false;
-  const content = [
-    city?.id
-      ? `meet.hn${decodeURI(cityPath(city))}`
-      : undefined,
-    areSomeSocialsSelected || selectedTags.length > 0 ? "" : undefined,
-    areSomeSocialsSelected ? "Socials:" : undefined,
-    ...sortedSelectedSocials.map(([name, value]) =>
-      value !== "" && value !== undefined ? `- ${value}` : undefined,
-    ),
-    areSomeSocialsSelected ? "" : undefined,
-    selectedTags.length > 0 ? "Interests:" : undefined,
-    selectedTags.length > 0 ? selectedTags.join(", ") : undefined,
-    areSomeSocialsSelected || selectedTags.length > 0 ? "" : undefined,
-    areSomeSocialsSelected || selectedTags.length > 0 ? "---\n" : undefined,
-  ].filter((line): line is string => line !== undefined);
-
+  // What users paste into their HN "about" (the same text as the move panel's).
+  const content = aboutLines(city, sortedSelectedSocials, selectedTags);
   const clipboardText = content.join("\n");
 
   return (

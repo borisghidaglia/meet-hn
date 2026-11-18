@@ -1,0 +1,167 @@
+// The move panel (components/MoveHere.tsx), end to end: a user listed in
+// Paris presses "Live here? Join" on the Toulouse page and moves right there,
+// in a popover on desktop and a bottom sheet on phones. It must show their
+// text with Toulouse's link and their socials and interests kept, stay open
+// across a reload and outside clicks, show the form's message while the HN
+// profile still links Paris, and move them once it links Toulouse.
+//
+// Local table only (playwright.signup.config.ts); HN is stubbed
+// (stubExternal.mjs): the test writes what the HN API answers.
+
+import fs from "node:fs";
+import path from "node:path";
+
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
+import { expect, Page, test } from "@playwright/test";
+
+const TABLE = process.env.E2E_DYNAMODB_TABLE!;
+const db = DynamoDBDocumentClient.from(
+  new DynamoDBClient({
+    region: "us-east-1",
+    endpoint: process.env.E2E_DYNAMODB_ENDPOINT,
+    credentials: { accessKeyId: "local", secretAccessKey: "local" },
+  }),
+);
+const HN_DIR = path.resolve("test-results/signup-e2e-hn");
+const PARIS = "R71525";
+const TOULOUSE = "R35738";
+const TOULOUSE_URL = "/city/R35738/Toulouse";
+
+const get = async (entityType: string, entityId: string) =>
+  (await db.send(new GetCommand({ TableName: TABLE, Key: { entityType, entityId } }))).Item;
+const hackers = async (id: string) => Number((await get("CITY", id))?.hackers ?? 0);
+
+// What the user pastes, as the HN API then serves it: blank lines become
+// <p>, slashes &#x2F; (as HN does).
+const hnProfile = (user: string, text: string) => {
+  fs.mkdirSync(HN_DIR, { recursive: true });
+  fs.writeFileSync(path.join(HN_DIR, `${user}.html`), text.trim().replace(/\n\n/g, "<p>").replace(/\//g, "&#x2F;"));
+};
+const textFor = (link: string, user: string) =>
+  `${link}\n\nSocials:\n- github.com/${user}\n\nInterests:\nStartups, Web Development\n\n---\n`;
+
+// A user listed in Paris, with socials and interests, saved in this browser.
+async function listedInParis(page: Page, label: string) {
+  const user = `e2e-${label}-${Date.now().toString(36)}`;
+  hnProfile(user, textFor("meet.hn/city/R71525/Paris", user));
+  await page.goto(`/?place=${PARIS}`);
+  await expect(page.getByPlaceholder("HN username")).toBeVisible({ timeout: 30_000 });
+  await page.getByPlaceholder("HN username").fill(user);
+  const join = page.getByRole("button", { name: "Join", exact: true });
+  await expect(join).toBeEnabled({ timeout: 20_000 });
+  await join.click();
+  await page.waitForURL(new RegExp(`/city/${PARIS}/`), { timeout: 30_000 });
+  expect((await get("USER", user))?.cityId).toBe(PARIS);
+  return user;
+}
+
+async function moveFlow(page: Page, panelTestId: "move-panel" | "move-sheet", user: string) {
+  const toulouse0 = await hackers(TOULOUSE);
+  const paris0 = await hackers(PARIS);
+
+  await page.goto(TOULOUSE_URL);
+  const pill = page.getByRole("button", { name: "Live here? Join" });
+  await pill.click();
+  await expect(page).toHaveURL(/[?&]move=1/);
+  const panel = page.getByTestId(panelTestId);
+  await expect(panel).toBeVisible();
+
+  // Their text: Toulouse's link, their socials and interests, the form's format.
+  const expected = textFor("meet.hn/city/R35738/Toulouse", user);
+  const shown = () => page.getByTestId("move-text").textContent();
+  await expect.poll(shown).toBe(expected); // exactly, line breaks and all
+  await expect(panel).toContainText("You're listed in Paris, France");
+  await expect(panel).toContainText("meet.hn/city/R71525/Paris");
+  await expect(page.getByRole("link", { name: "Open my HN profile ↗" })).toHaveAttribute(
+    "href", `https://news.ycombinator.com/user?id=${user}`);
+
+  // One copy button; it copies exactly that text.
+  await page.getByRole("button", { name: "Copy text" }).click();
+  await expect(page.getByRole("button", { name: "Copied ✓" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+
+  // Survives a tap elsewhere and a reload (a trip to HN on a phone).
+  await page.getByText("hackers in").first().click({ force: true });
+  await expect(panel).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId(panelTestId)).toBeVisible({ timeout: 30_000 });
+  await expect.poll(shown).toBe(expected);
+
+  // HN still links Paris: the form's message, nothing moves, no retry.
+  const confirm = page.getByRole("button", { name: "Confirm" });
+  await confirm.click();
+  await expect(panel.getByRole("alert")).toHaveText(
+    "Your HN profile links to Paris (R71525), but you picked Toulouse (R35738). " +
+      "If you just changed your profile, HN can take a minute to show it: wait a moment, then try again.",
+    { timeout: 20_000 },
+  );
+  expect((await get("USER", user))?.cityId).toBe(PARIS);
+  expect(await hackers(PARIS)).toBe(paris0);
+
+  // HN now links Toulouse (the text they copied): Confirm moves them.
+  hnProfile(user, expected);
+  await confirm.click();
+  await expect(page).toHaveURL(new RegExp(`${TOULOUSE_URL}$`), { timeout: 30_000 });
+  await expect(page.getByTestId(panelTestId)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Live here? Join" })).toHaveCount(0, { timeout: 20_000 });
+  await expect.poll(async () => (await get("USER", user))?.cityId).toBe(TOULOUSE);
+  expect(await hackers(TOULOUSE)).toBe(toulouse0 + 1);
+  expect(await hackers(PARIS)).toBe(paris0 - 1);
+  // Their socials came along: the page lists them in Toulouse.
+  await expect(page.getByText(user)).toBeVisible({ timeout: 20_000 });
+}
+
+test.describe("desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 }, permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("listed elsewhere: a popover moves them from the place page", async ({ page }) => {
+    const user = await listedInParis(page, "move-desk");
+    await moveFlow(page, "move-panel", user);
+    await expect(page.getByTestId("move-sheet")).toHaveCount(0);
+  });
+
+  test("Escape closes the popover and drops ?move", async ({ page }) => {
+    await listedInParis(page, "move-esc");
+    await page.goto(`${TOULOUSE_URL}?move=1`);
+    await expect(page.getByTestId("move-panel")).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("move-panel")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/move=1/);
+  });
+
+  test("no saved username: the pill opens the sign-up form", async ({ page }) => {
+    await page.goto(TOULOUSE_URL);
+    const pill = page.getByRole("link", { name: "Live here? Join" });
+    await expect(pill).toHaveAttribute("href", `/?place=${TOULOUSE}`, { timeout: 30_000 });
+    await pill.click();
+    await expect(page.getByPlaceholder("HN username")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("move-panel")).toHaveCount(0);
+  });
+
+  test("listed on this page: no pill", async ({ page }) => {
+    const user = await listedInParis(page, "here");
+    await page.goto(`/city/${PARIS}/Paris`);
+    await expect(page.getByText(user)).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1500); // the lookup that would show it
+    await expect(page.getByText("Live here? Join")).toHaveCount(0);
+  });
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("listed elsewhere: a bottom sheet moves them from the place page", async ({ page }) => {
+    const user = await listedInParis(page, "move-phone");
+    await moveFlow(page, "move-sheet", user);
+  });
+
+  test("the sheet's close button closes it and drops ?move", async ({ page }) => {
+    await listedInParis(page, "move-close");
+    await page.goto(`${TOULOUSE_URL}?move=1`);
+    await expect(page.getByTestId("move-sheet")).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByTestId("move-sheet")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/move=1/);
+  });
+});

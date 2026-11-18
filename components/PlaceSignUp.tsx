@@ -1,46 +1,68 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 
 import { getUser } from "@/app/_actions/getUser";
+import { DbUser, FormCity } from "@/app/_db/schema";
+import { MOVE_PARAM, MoveHere, PILL } from "@/components/MoveHere";
 import { savedUsername, signUpHref } from "@/components/signUpFormState";
 
-// Beside a place page's flag: "Live here? Join", the same for everyone,
-// except a saved username already listed on this page (nothing then). It opens
-// the form with this place picked; when the saved username is listed on
-// another page, the form also says where they are listed now and what moves
-// them (&from=, components/SignUpForm.tsx). Decision 3, docs/adr/0002.
+// Beside a place page's flag: "Live here? Join". Decision 3, docs/adr/0002:
+// - no saved username, or one not listed anywhere: it opens the sign-up form
+//   with this place picked;
+// - a saved username listed on another page: it opens the move panel right
+//   here (components/MoveHere.tsx);
+// - a saved username listed on this page: nothing (the form edits socials).
 //
 // The page is prerendered: the saved username is only known in the browser,
 // and whether it is listed only from the server. Until then nothing shows; it
 // sits in the flag's row, which it never makes taller, so nothing moves when
 // it appears. No place name in it, so a long one never breaks it.
-export function PlaceSignUp({ placeId }: { placeId: string }) {
+export function PlaceSignUp({ place }: { place: FormCity }) {
+  // The URL is only read in the browser (the page is prerendered).
+  return (
+    <Suspense fallback={null}>
+      <PlaceSignUpClient place={place} />
+    </Suspense>
+  );
+}
+
+function PlaceSignUpClient({ place }: { place: FormCity }) {
   // null while prerendering and hydrating: the storage isn't read yet.
   const username = useSyncExternalStore(subscribeToStorage, savedUsername, () => null);
-  const [listed, setListed] = useState<{ username: string; cityId?: string }>();
+  const moveOpen = useSearchParams().get(MOVE_PARAM) === "1";
+  const [listed, setListed] = useState<{ username: string; user?: DbUser }>();
+
+  // Looked up again when the move panel closes: a move that just succeeded
+  // lands here, without ?move, and the pill must go.
+  const [wasOpen, setWasOpen] = useState(moveOpen);
+  const [lookups, setLookups] = useState(0);
+  if (wasOpen !== moveOpen) {
+    setWasOpen(moveOpen);
+    if (!moveOpen) setLookups((n) => n + 1);
+  }
+
   useEffect(() => {
     if (!username) return;
     let current = true;
     getUser(username)
-      .then((user) => current && setListed({ username, cityId: user?.cityId }))
+      .then((user) => current && setListed({ username, user }))
       // Not known to be listed: offer to join, which also moves a listed
       // user (decision 4).
       .catch(() => current && setListed({ username }));
     return () => {
       current = false;
     };
-  }, [username]);
+  }, [username, lookups]);
 
   const known = username === "" || (username !== null && listed?.username === username);
-  const cityId = username ? listed?.cityId : undefined;
-  if (!known || cityId === placeId) return null;
+  const user = username ? listed?.user : undefined;
+  if (!known || user?.cityId === place.id) return null;
+  if (user?.cityId) return <MoveHere place={place} user={user} open={moveOpen} />;
   return (
-    <Link
-      href={signUpHref(placeId, cityId)}
-      className="shrink-0 whitespace-nowrap rounded-full border border-[#e15b02] px-3 py-1 text-sm font-medium text-[#e15b02] hover:bg-[#e15b02]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e15b02]"
-    >
+    <Link href={signUpHref(place.id)} className={PILL}>
       Live here? Join
     </Link>
   );

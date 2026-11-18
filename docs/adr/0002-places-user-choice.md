@@ -18,19 +18,34 @@ hold at planet scale.
 2. **Sign-up shows where you'll land.** Picking a place flies the map to it.
    A brand-new place shows as a grey pin, unlike the orange existing ones, so
    it is clearly new. Existing places are listed first (done).
-3. **Self-correction on place pages** (revised 2026-11-17). Every place
-   page offers the same small "Live here? Join" pill, beside its flag, to
-   everyone. It is hidden only when the username saved in the sign-up form
-   (localStorage) is already listed on this page. No "Move here", and no
-   place name in it, so a long name never breaks it; it never pushes the
-   list of hackers down. It opens sign-up with this place pre-filled. The
-   form's button says "Join" too ("Save" for a user already listed on the
-   picked place, who is only updating socials and interests). For a user
-   listed on another page, the
-   form says "You're listed in X", that they stay there until their HN
-   profile links to the new place and they press "Join", and gives the link
-   to paste. Nothing implies the move is done before then. Boris's HN posts
-   are when people return to fix it.
+3. **Self-correction on place pages** (revised 2026-11-17, move panel
+   2026-11-18). Every place page offers the same small "Live here? Join"
+   pill, beside its flag. No "Move here", and no place name in it, so a
+   long name never breaks it; it never pushes the list of hackers down.
+   What it does depends on the username saved in the sign-up form
+   (localStorage):
+   - none, or one not listed anywhere: it opens sign-up with this place
+     pre-filled, as before;
+   - listed on another page: it opens the move panel right on the page, a
+     popover on desktop and a bottom sheet on phones (not a modal, not a
+     tooltip). It says "You're listed in X", shows their text with this
+     place's link and their socials and interests kept, in the form's exact
+     multi-line format (one builder for both, components/aboutText.ts), with
+     one copy button, "Open my HN profile", three short steps (copy, paste
+     over the old meet.hn text in the HN "about", press "Confirm") and
+     "Confirm". Confirm runs the same server check as the form; on a
+     mismatch it shows the form's readable message (
+     "Your HN profile links to X (id), but you picked Y (id)"), with no
+     automatic retry. The panel is open while the URL has ?move=1 (set with
+     the History API, read with Next's useSearchParams), so a trip to HN, a
+     tap elsewhere or a reload on a phone does not lose it; only its close
+     button or Escape closes it;
+   - listed on this page: hidden (the form edits socials and interests).
+   The form's button says "Join" ("Save" for a user already listed on the
+   picked place). Nothing implies the move is done before the HN profile
+   links the new place and the user confirms. Places not on meet.hn yet
+   still go through search and the full form. Boris's HN posts are when
+   people return to fix it.
 4. **Signing up again moves, never duplicates.** One user row; the old page
    −1, the new page +1.
 5. **Merge only provable same-place duplicates:** the same Wikidata item or
