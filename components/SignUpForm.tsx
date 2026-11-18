@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocalStorage } from "@uidotdev/usehooks";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -34,8 +35,16 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { TagSelector } from "@/components/TagSelector";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { AboutBlock } from "@/components/parseAboutText";
 
 const loadClientUser = () => import("@/app/_db/User.client");
+
+// Dev only, left out of production builds: Cmd+V of a meet.hn block, with no
+// field focused, fills the form (components/DevPasteBlock.tsx).
+const DevPasteBlock =
+  process.env.NODE_ENV === "development"
+    ? dynamic(() => import("@/components/DevPasteBlock"), { ssr: false })
+    : null;
 
 type FormState = {
   username: string;
@@ -183,6 +192,21 @@ function SignUpFormClient() {
       ? setSelectedTags(selectedTags.filter((t) => t !== selectedTag))
       : setSelectedTags([...selectedTags, selectedTag]);
 
+  // The dev paste: the block's place (resolved as ?place= is), socials and
+  // interests. The username stays as typed: the block doesn't have it.
+  const fillFromBlock = (block: AboutBlock) => {
+    setIsResolving(true);
+    void resolveAndShow({
+      id: block.placeId,
+      pickId: block.placeId,
+      name: "",
+      fullName: "",
+      hackers: 0,
+    });
+    setSelectedSocialsNamesToValue(Object.fromEntries(block.socials));
+    setSelectedTags(block.tags);
+  };
+
   const handleAutofill = async () => {
     if (!knowUser) return;
 
@@ -240,6 +264,7 @@ function SignUpFormClient() {
 
   return (
     <form action={formAction} className="flex max-w-xl flex-col gap-2">
+      {DevPasteBlock && <DevPasteBlock onBlock={fillFromBlock} />}
       {/* Two main inputs */}
       <div className="grid grid-cols-1 grid-rows-1">
         <Input
