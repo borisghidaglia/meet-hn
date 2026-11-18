@@ -118,6 +118,12 @@ async function moveFlow(page: Page, panelTestId: "move-panel" | "move-sheet", us
   expect(await hackers(PARIS)).toBe(paris0 - 1);
   // Their socials came along: the page lists them in Toulouse.
   await expect(page.getByText(user)).toBeVisible({ timeout: 20_000 });
+  // The saved sign-up form now says Toulouse, so editing socials later never
+  // shows (or re-pastes) Paris's link.
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("signUpFormState") ?? "null"));
+  await expect.poll(async () => (await saved())?.city?.id, { timeout: 20_000 }).toBe(TOULOUSE);
+  await page.goto("/");
+  await expect(page.getByTestId("generated-text")).toContainText("meet.hn/city/R35738/Toulouse", { timeout: 30_000 });
 }
 
 test.describe("desktop", () => {
@@ -172,6 +178,16 @@ test.describe("desktop", () => {
     // ...and it doesn't write its older state back.
     await form.waitForTimeout(1000);
     expect((await saved())?.city?.id).toBe(PARIS);
+  });
+
+  test("the old move link (/?place=&from=) is gone: it opens the plain form", async ({ page }) => {
+    await listedInParis(page, "from");
+    await page.goto(`/?place=${TOULOUSE}&from=${PARIS}`);
+    await expect(page.getByTestId("generated-text")).toContainText("meet.hn/city/R35738/Toulouse", { timeout: 30_000 });
+    await expect(page.getByTestId("move-notice")).toHaveCount(0);
+    await expect(page.getByText(/listed in/i)).toHaveCount(0);
+    await expect(page.getByTestId("move-panel")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Join", exact: true })).toBeVisible();
   });
 
   test("listed on this page: no pill", async ({ page }) => {

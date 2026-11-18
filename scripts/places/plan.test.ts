@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import oldIds from "./data/old-ids.json";
+
 import type { Item, Ops } from "../cityOps";
 import {
   checkInvariants, invariantsHold, landing, planMissingRedirects, planOldIds, planRemoveUsers, planRenames, planWikidataMerges, usernameHash,
@@ -145,5 +147,20 @@ describe("checkInvariants", () => {
     expect(r.redirectsNotOneHop).toEqual(["a → b"]);
     expect(r.usersOffPage).toEqual(["gone"]);
     expect(invariantsHold(r)).toBe(false);
+  });
+});
+
+// The real data the old-ids step applies (decisions 7 and 12, docs/adr/0002).
+describe("data/old-ids.json", () => {
+  const targets = oldIds.targets as Record<string, { to: string; oldName: string; create?: { name: string } }>;
+
+  it("Kerobokan stays Kerobokan (R17841136), not Kerobokan Kaja, though its old pin is in Kaja", () => {
+    expect(targets["-8.6494174,115.1762415"]).toMatchObject({ to: "R17841136", oldName: "Kerobokan" });
+    expect(Object.values(targets).some((t) => t.to === "R17841137")).toBe(false);
+  });
+
+  it("a created page keeps the name its users picked (only the postcode SK13 1EF becomes Padfield)", () => {
+    const renamed = Object.values(targets).filter((t) => t.create && t.create.name !== t.oldName);
+    expect(renamed.map((t) => [t.oldName, t.create!.name])).toEqual([["SK13 1EF", "Padfield"]]);
   });
 });
