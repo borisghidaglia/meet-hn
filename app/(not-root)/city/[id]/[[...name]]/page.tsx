@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
-import { Fragment } from "react";
+import { Fragment, Suspense } from "react";
 import { QuestionMarkCircledIcon } from "@radix-ui/react-icons";
 
 import { getCities } from "@/app/_actions/getCities";
@@ -20,6 +20,7 @@ import {
   UserGrid,
 } from "@/components/CityList";
 import { MAP_PREVIEW_CITY_ATTR, parseAtParam } from "@/app/_lib/mapView";
+import { HighlightMe } from "@/components/HighlightMe";
 import { PlaceSignUp } from "@/components/PlaceSignUp";
 import { Socials } from "@/components/Socials";
 import { Tag } from "@/components/Tags";
@@ -46,7 +47,9 @@ const isEmpty = (city: City) => (city.hackers ?? 0) <= 0;
 // plain map for a page without coordinates.
 const mapAt = (city: City) => {
   const g = cityGeo(city);
-  return g && Number.isFinite(g.lat) && Number.isFinite(g.lon) ? `/?at=${g.lat},${g.lon}` : "/";
+  return g && Number.isFinite(g.lat) && Number.isFinite(g.lon)
+    ? `/?at=${g.lat},${g.lon}`
+    : "/";
 };
 
 // "Paris, France", as the count bar names it.
@@ -173,6 +176,9 @@ export default async function CityPage({
         )}
         <InterestsBar withInterests={withInterests} users={users.length} />
         <UserTable users={users} />
+        <Suspense fallback={null}>
+          <HighlightMe />
+        </Suspense>
       </section>
     </div>
   );
@@ -187,33 +193,42 @@ function UserTable({ users }: { users: ClientUser[] }) {
 
         return (
           <Fragment key={clientUser.username}>
-            <p>
-              <ExternalLink
-                href={
-                  isClientUserRegisterToAtHn
-                    ? `https://${clientUser.username}.at.hn`
-                    : `https://news.ycombinator.com/user?id=${clientUser.username}`
-                }
-                className="font-medium"
-              >
-                {clientUser.username}
-              </ExternalLink>
-            </p>
-            <div className="mt-0.5">
-              {clientUser.socials ? (
-                <Socials
-                  socials={clientUser.socials.filter((s) => s.name !== "at.hn")}
-                />
+            {/* One row (components/HighlightMe.tsx finds it), on the
+                list's columns. */}
+            <div
+              data-hn-user={clientUser.username}
+              className="col-span-full grid grid-cols-subgrid gap-y-1"
+            >
+              <p>
+                <ExternalLink
+                  href={
+                    isClientUserRegisterToAtHn
+                      ? `https://${clientUser.username}.at.hn`
+                      : `https://news.ycombinator.com/user?id=${clientUser.username}`
+                  }
+                  className="font-medium"
+                >
+                  {clientUser.username}
+                </ExternalLink>
+              </p>
+              <div className="mt-0.5">
+                {clientUser.socials ? (
+                  <Socials
+                    socials={clientUser.socials.filter(
+                      (s) => s.name !== "at.hn",
+                    )}
+                  />
+                ) : null}
+              </div>
+              {clientUser.tags?.length ? (
+                // Shown by the Interests switch (app/globals.css).
+                <div className="user-tags col-span-full my-1 flex-wrap gap-1 text-sm">
+                  {clientUser.tags.map((tag) => (
+                    <Tag key={tag}>{tag}</Tag>
+                  ))}
+                </div>
               ) : null}
             </div>
-            {clientUser.tags?.length ? (
-              // Shown by the Interests switch (app/globals.css).
-              <div className="user-tags col-span-full my-1 flex-wrap gap-1 text-sm">
-                {clientUser.tags.map((tag) => (
-                  <Tag key={tag}>{tag}</Tag>
-                ))}
-              </div>
-            ) : null}
             <Separator />
           </Fragment>
         );

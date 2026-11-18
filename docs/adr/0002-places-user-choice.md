@@ -27,8 +27,8 @@ hold at planet scale.
    - none, or one not listed anywhere: it opens sign-up with this place
      pre-filled, as before;
    - listed on another page: it opens the move panel right on the page, a
-     popover on desktop and a bottom sheet on phones (not a modal, not a
-     tooltip). It says "You're listed in X", shows their text with this
+     popover on desktop and a bottom sheet on phones (shadcn's, on Base UI;
+     not a modal, not a tooltip). It says "You're listed in X", shows their text with this
      place's link and their socials and interests kept, in the form's exact
      multi-line format (one builder for both, components/aboutText.ts), with
      one copy button, "Open my HN profile", three short steps (copy, paste
@@ -41,6 +41,12 @@ hold at planet scale.
      tap elsewhere or a reload on a phone does not lose it; only its close
      button or Escape closes it;
    - listed on this page: hidden (the form edits socials and interests).
+   The move panel is the only way to move from a page: the form's earlier
+   "You're listed in X" notice, opened with /?place=<id>&from=<id>, is gone,
+   and the form ignores a `from` parameter.
+   Success, from the panel or the form, lands on the place's page with fresh
+   data and `?me=<username>`: the page scrolls to their row, highlights it
+   for two seconds, then drops the parameter.
    The form's button says "Join" ("Save" for a user already listed on the
    picked place). Nothing implies the move is done before the HN profile
    links the new place and the user confirms. Places not on meet.hn yet

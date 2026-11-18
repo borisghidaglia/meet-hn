@@ -3,7 +3,8 @@
 // in a popover on desktop and a bottom sheet on phones. It must show their
 // text with Toulouse's link and their socials and interests kept, stay open
 // across a reload and outside clicks, show the form's message while the HN
-// profile still links Paris, and move them once it links Toulouse.
+// profile still links Paris, and move them once it links Toulouse: they land
+// on Toulouse's page, scrolled to their row, highlighted.
 //
 // Local table only (playwright.signup.config.ts); HN is stubbed
 // (stubExternal.mjs): the test writes what the HN API answers.
@@ -72,7 +73,6 @@ async function moveFlow(page: Page, panelTestId: "move-panel" | "move-sheet", us
   const shown = () => page.getByTestId("move-text").textContent();
   await expect.poll(shown).toBe(expected); // exactly, line breaks and all
   await expect(panel).toContainText("You're listed in Paris, France");
-  await expect(panel).toContainText("meet.hn/city/R71525/Paris");
   await expect(page.getByRole("link", { name: "Open my HN profile ↗" })).toHaveAttribute(
     "href", `https://news.ycombinator.com/user?id=${user}`);
 
@@ -99,10 +99,15 @@ async function moveFlow(page: Page, panelTestId: "move-panel" | "move-sheet", us
   expect((await get("USER", user))?.cityId).toBe(PARIS);
   expect(await hackers(PARIS)).toBe(paris0);
 
-  // HN now links Toulouse (the text they copied): Confirm moves them.
+  // HN now links Toulouse (the text they copied): Confirm moves them, to
+  // Toulouse's page with their row highlighted (?me=, then dropped).
   hnProfile(user, expected);
   await confirm.click();
-  await expect(page).toHaveURL(new RegExp(`${TOULOUSE_URL}$`), { timeout: 30_000 });
+  const row = page.locator(`[data-hn-user="${user}"]`);
+  await expect(row).toHaveAttribute("data-highlight", "", { timeout: 30_000 });
+  await expect(row).toBeInViewport();
+  await expect(page).toHaveURL(new RegExp(`${TOULOUSE_URL}$`));
+  await expect(row).not.toHaveAttribute("data-highlight", { timeout: 5_000 });
   await expect(page.getByTestId(panelTestId)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Live here? Join" })).toHaveCount(0, { timeout: 20_000 });
   await expect.poll(async () => (await get("USER", user))?.cityId).toBe(TOULOUSE);

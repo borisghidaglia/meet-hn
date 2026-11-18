@@ -118,3 +118,17 @@
   filter: grayscale(1);
   opacity: 0.85;
 }
+
+/* The row of who just joined or moved here (components/HighlightMe.tsx):
+   tinted for two seconds, then fades out. */
+[data-hn-user] {
+  border-radius: 2px;
+  transition:
+    background-color 700ms ease-out,
+    box-shadow 700ms ease-out;
+}
+[data-hn-user][data-highlight] {
+  background-color: #ff660224;
+  box-shadow: 0 0 0 4px #ff660224;
+  transition-duration: 150ms;
+}

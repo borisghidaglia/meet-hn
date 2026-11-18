@@ -11,6 +11,7 @@ import { logSuspect, writeRedirect } from "@/app/_db/Place";
 import { CityWithoutMetadata, FormCity, UserWithoutMetadata } from "@/app/_db/schema";
 import { planSignUp, SignUpPlan } from "@/app/_db/signUpPlan";
 import { cityPath } from "@/app/_lib/cityPath";
+import { landingPath } from "@/app/_lib/landing";
 import { profileMismatchMessage } from "@/app/_lib/profileLink";
 import { landsOn } from "@/app/_lib/resolvePlace";
 import { notifySuspects, notifyUserAddition } from "@/app/_lib/telegram";
@@ -136,7 +137,8 @@ export const addUser = async (
     await notifyUserAddition(user, city);
   } catch {}
 
-  redirect(cityPath(city));
+  // Fresh data (saveUserAndCity's updateTag), scrolled to their row.
+  redirect(landingPath(cityPath(city), user.username));
 };
 
 // Writes that make the pick land on its page, before the user is saved.
