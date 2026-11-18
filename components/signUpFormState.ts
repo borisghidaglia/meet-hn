@@ -19,7 +19,6 @@ export function savedUsername(): string {
   }
 }
 
-// Where the form opens with a place picked: /?place=<page id>, and for a user
-// listed on another page &from=<that page>, so the form says what moves them.
-export const signUpHref = (placeId: string, fromId?: string) =>
-  `/?${new URLSearchParams({ place: placeId, ...(fromId ? { from: fromId } : {}) })}`;
+// Where the form opens with a place picked: /?place=<page id>.
+export const signUpHref = (placeId: string) =>
+  `/?${new URLSearchParams({ place: placeId })}`;
