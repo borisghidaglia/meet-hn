@@ -27,7 +27,7 @@ hold at planet scale.
    - none, or one not listed anywhere: it opens sign-up with this place
      pre-filled, as before;
    - listed on another page: it opens the move panel right on the page, a
-     popover on desktop and a bottom sheet on phones (shadcn's, on Base UI;
+     popover on desktop and a bottom sheet on phones (shadcn's, on Base UI: Popover and Drawer;
      not a modal, not a tooltip). It says "You're listed in X", shows their text with this
      place's link and their socials and interests kept, in the form's exact
      multi-line format (one builder for both, components/aboutText.ts), with
@@ -37,9 +37,10 @@ hold at planet scale.
      mismatch it shows the form's readable message (
      "Your HN profile links to X (id), but you picked Y (id)"), with no
      automatic retry. The panel is open while the URL has ?move=1 (set with
-     the History API, read with Next's useSearchParams), so a trip to HN, a
-     tap elsewhere or a reload on a phone does not lose it; only its close
-     button or Escape closes it;
+     the History API, read with Next's useSearchParams), so a trip to HN or a
+     reload on a phone does not lose it. On desktop a click elsewhere keeps
+     it open; its close button or Escape closes it. The phone sheet (Base
+     UI's Drawer) has no close button: swipe it down or tap outside it;
    - listed on this page: hidden (the form edits socials and interests).
    The move panel is the only way to move from a page: the form's earlier
    "You're listed in X" notice, opened with /?place=<id>&from=<id>, is gone,

@@ -23,12 +23,11 @@ import {
   PopoverTrigger,
 } from "@/components/ui/base-popover";
 import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/base-sheet";
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/base-drawer";
 
 // "Live here? Join" for a user listed on another page (decision 3, docs/adr/
 // 0002): the move happens right here, in a popover on desktop and a bottom
@@ -38,9 +37,10 @@ import {
 // profile like the form.
 //
 // Open while the URL has ?move=1, so it is still open after a trip to HN: the
-// tab kept, or reloaded (phones do), or another tap on the page. Only its
-// close button (or Escape) closes it. No retry: on a mismatch it shows the
-// form's message, and the user presses "Confirm" again.
+// tab kept, or reloaded (phones do). On desktop a click elsewhere keeps it
+// open; its close button or Escape closes it. On phones the sheet has no close
+// button: swipe it down or tap outside it. No retry: on a mismatch it shows
+// the form's message, and the user presses "Confirm" again.
 
 export const MOVE_PARAM = "move";
 const PHONE = "(max-width: 767px)"; // the layout's md breakpoint
@@ -59,8 +59,8 @@ function setMoveParam(open: boolean) {
   window.history.replaceState(null, "", url);
 }
 
-// Taps and focus elsewhere (the map, the HN tab) keep it open.
-function onOpenChange(
+// Desktop: clicks and focus elsewhere (the map, the HN tab) keep it open.
+function onPopoverOpenChange(
   open: boolean,
   details: { reason: string; cancel: () => void },
 ) {
@@ -103,32 +103,23 @@ export function MoveHere({
 
   if (isPhone)
     return (
-      <Sheet
-        open={open}
-        onOpenChange={onOpenChange}
-        modal={false}
-        disablePointerDismissal
-      >
-        <SheetTrigger className={PILL}>{label}</SheetTrigger>
-        <SheetContent
-          side="bottom"
-          overlay={false}
+      <Drawer open={open} onOpenChange={(next) => setMoveParam(next)}>
+        <DrawerTrigger className={PILL}>{label}</DrawerTrigger>
+        <DrawerContent
           data-testid="move-sheet"
-          className={`z-[1100] max-h-[85dvh] gap-0 overflow-y-auto rounded-t-xl border-[#aaaaa4e3] bg-[#f6f6ef] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]`}
+          layerClassName="z-[1100]"
+          handleClassName="bg-[#aaaaa4e3]"
+          className="max-h-[85dvh] border-[#aaaaa4e3] bg-[#f6f6ef] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
         >
-          <div className="mx-auto mb-3 h-1.5 w-10 shrink-0 rounded-full bg-[#aaaaa4e3]" />
-          <MovePanel
-            place={place}
-            user={user}
-            Title={SheetTitle}
-            Close={SheetClose}
-          />
-        </SheetContent>
-      </Sheet>
+          <div className="pt-5">
+            <MovePanel place={place} user={user} Title={DrawerTitle} />
+          </div>
+        </DrawerContent>
+      </Drawer>
     );
 
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover open={open} onOpenChange={onPopoverOpenChange}>
       <PopoverTrigger className={PILL}>{label}</PopoverTrigger>
       <PopoverContent
         align="end"
@@ -154,16 +145,32 @@ type Slot = ComponentType<{
   "aria-label"?: string;
 }>;
 
-function Step({ n, children }: { n: number; children: ReactNode }) {
+// A number, then the step's first line beside it, centred on the same row
+// (with its button, if any); anything else goes below, under the text.
+function Step({
+  n,
+  title,
+  action,
+  children,
+}: {
+  n: number;
+  title: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
-    <li className="grid grid-cols-[1.25rem,minmax(0,1fr)] items-start gap-x-2.5">
+    <li className="grid grid-cols-[1.25rem,minmax(0,1fr)] items-center gap-x-2.5 gap-y-2">
       <span
         aria-hidden
         className={`${OUTLINE} flex h-5 w-5 items-center justify-center rounded-full text-xs font-medium tabular-nums text-muted-foreground`}
       >
         {n}
       </span>
-      <div className="flex flex-col gap-2 pt-px">{children}</div>
+      <div className="flex min-h-5 items-center justify-between gap-2">
+        <span>{title}</span>
+        {action}
+      </div>
+      {children && <div className="col-start-2">{children}</div>}
     </li>
   );
 }
@@ -177,7 +184,8 @@ function MovePanel({
   place: FormCity;
   user: DbUser;
   Title: Slot;
-  Close: Slot;
+  // Desktop only: the phone sheet closes with a swipe or a tap outside.
+  Close?: Slot;
 }) {
   const [from, setFrom] = useState<City>();
   const [text, setText] = useState<string>();
@@ -234,18 +242,21 @@ function MovePanel({
             &ldquo;Confirm&rdquo;.
           </p>
         </div>
-        <Close
-          aria-label="Close"
-          className="-mr-1 -mt-1 shrink-0 rounded p-1 text-base leading-none hover:bg-black/5"
-        >
-          ✕
-        </Close>
+        {Close && (
+          <Close
+            aria-label="Close"
+            className="-mr-1 -mt-1 shrink-0 rounded p-1 text-base leading-none hover:bg-black/5"
+          >
+            ✕
+          </Close>
+        )}
       </div>
 
       <ol className="flex flex-col gap-3">
-        <Step n={1}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Copy your text</span>
+        <Step
+          n={1}
+          title="Copy your text"
+          action={
             <button
               type="button"
               disabled={!text}
@@ -253,11 +264,12 @@ function MovePanel({
                 await navigator.clipboard.writeText(text!);
                 setCopied(true);
               }}
-              className={SECONDARY}
+              className={`${SECONDARY} shrink-0`}
             >
               {copied ? "Copied ✓" : "Copy text"}
             </button>
-          </div>
+          }
+        >
           <pre
             data-testid="move-text"
             className={`${OUTLINE} max-h-24 overflow-y-auto whitespace-pre-wrap rounded-sm bg-[#e3e3dce3] px-2 py-1.5 font-sans`}
@@ -265,20 +277,20 @@ function MovePanel({
             {text ?? "…"}
           </pre>
         </Step>
-        <Step n={2}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Paste it over your old meet.hn text</span>
-            <Link
-              href={`https://news.ycombinator.com/user?id=${encodeURIComponent(user.username)}`}
-              target="_blank"
-              rel="noopener"
-              className={`${SECONDARY} shrink-0 whitespace-nowrap`}
-            >
-              Open my HN profile ↗
-            </Link>
-          </div>
+        <Step n={2} title="Paste it over your old meet.hn text">
+          <Link
+            href={`https://news.ycombinator.com/user?id=${encodeURIComponent(user.username)}`}
+            target="_blank"
+            rel="noopener"
+            className={`${SECONDARY} whitespace-nowrap`}
+          >
+            Open my HN profile ↗
+          </Link>
         </Step>
-        <Step n={3}>Come back here and press &ldquo;Confirm&rdquo;</Step>
+        <Step
+          n={3}
+          title={<>Come back here and press &ldquo;Confirm&rdquo;</>}
+        />
       </ol>
 
       <form action={formAction} className="flex flex-col gap-2">

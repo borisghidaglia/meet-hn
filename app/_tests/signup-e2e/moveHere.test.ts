@@ -81,9 +81,12 @@ async function moveFlow(page: Page, panelTestId: "move-panel" | "move-sheet", us
   await expect(page.getByRole("button", { name: "Copied ✓" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
 
-  // Survives a tap elsewhere and a reload (a trip to HN on a phone).
-  await page.getByText("hackers in").first().click({ force: true });
-  await expect(panel).toBeVisible();
+  // Desktop: survives a click elsewhere. Both: survive a reload (a trip to HN
+  // on a phone).
+  if (panelTestId === "move-panel") {
+    await page.getByText("hackers in").first().click({ force: true });
+    await expect(panel).toBeVisible();
+  }
   await page.reload();
   await expect(page.getByTestId(panelTestId)).toBeVisible({ timeout: 30_000 });
   await expect.poll(shown).toBe(expected);
@@ -161,11 +164,12 @@ test.describe("phone", () => {
     await moveFlow(page, "move-sheet", user);
   });
 
-  test("the sheet's close button closes it and drops ?move", async ({ page }) => {
+  test("the sheet has no close button; a tap outside closes it and drops ?move", async ({ page }) => {
     await listedInParis(page, "move-close");
     await page.goto(`${TOULOUSE_URL}?move=1`);
     await expect(page.getByTestId("move-sheet")).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("button", { name: "Close" })).toHaveCount(0);
+    await page.mouse.click(195, 40); // above the sheet
     await expect(page.getByTestId("move-sheet")).toHaveCount(0);
     await expect(page).not.toHaveURL(/move=1/);
   });
