@@ -214,7 +214,7 @@ test('"Live here? Join" moves a listed user: one row, old page -1, new page +1',
   // The form's saved username is listed, on another page: the same "Live here? Join".
   await page.getByRole("link", { name: "Live here? Join" }).click();
   await expect(page.getByText(/You’re listed in|You're listed in/)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/not moved yet/i)).toBeVisible();
+  await expect(page.getByText(/You stay listed there until/)).toBeVisible();
   const second = await pasteAndSubmit(page, user);
   expect(second.linkId).toBe(to);
 

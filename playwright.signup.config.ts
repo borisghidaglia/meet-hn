@@ -15,6 +15,9 @@ if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(endpoint) || !table.endsWith
 
 const PORT = Number(process.env.E2E_PORT ?? 3200);
 const hnDir = path.resolve("test-results/signup-e2e-hn");
+// Its own build folder (next.config): a dev server already running in this
+// checkout keeps its own, and its cache.
+const DIST = ".next/e2e";
 
 export default defineConfig({
   testDir: "./app/_tests/signup-e2e",
@@ -27,7 +30,7 @@ export default defineConfig({
   webServer: {
     // A fresh data cache: entries cached from another copy of the table would
     // hide what is in it now.
-    command: `rm -rf .next/dev/cache/fetch-cache && npx next dev -p ${PORT}`,
+    command: `rm -rf ${DIST}/dev/cache/fetch-cache && npx next dev -p ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 120_000,
@@ -42,6 +45,7 @@ export default defineConfig({
       TELEGRAM_BOT_TOKEN: "e2e",
       TELEGRAM_CHAT_ID: "e2e",
       TELEGRAM_FEEDBACK_CHAT_ID: "e2e",
+      NEXT_DIST_DIR: DIST,
       E2E_HN_DIR: hnDir,
       NODE_OPTIONS: `--import ${path.resolve("app/_tests/signup-e2e/stubExternal.mjs")}`,
     },

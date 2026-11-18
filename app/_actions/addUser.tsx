@@ -11,6 +11,7 @@ import { logSuspect, writeRedirect } from "@/app/_db/Place";
 import { CityWithoutMetadata, FormCity, UserWithoutMetadata } from "@/app/_db/schema";
 import { planSignUp, SignUpPlan } from "@/app/_db/signUpPlan";
 import { cityPath } from "@/app/_lib/cityPath";
+import { profileMismatchMessage } from "@/app/_lib/profileLink";
 import { landsOn } from "@/app/_lib/resolvePlace";
 import { notifySuspects, notifyUserAddition } from "@/app/_lib/telegram";
 import { ExternalLink } from "@/components/ui/ExternalLink";
@@ -117,7 +118,7 @@ export const addUser = async (
   if (userCityId === undefined || !accepted.has(landsOn(userCityId, plan.dir)))
     return {
       success: false,
-      message: `City in HN user profile does not match the one given in the form. On HN: ${userCityId}, in the form: ${plan.pageId}`,
+      message: profileMismatchMessage(userCityId ?? "no place", { id: plan.pageId, name: city.name }, plan.dir),
     };
 
   const user: UserWithoutMetadata = {

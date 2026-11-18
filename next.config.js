@@ -28,6 +28,9 @@ const nextConfig = {
   // instead of through (billed) Image Optimization. Logos are SVG, already
   // served as is.
   images: { unoptimized: true },
+  // The sign-up e2e server (playwright.signup.config.ts) builds into its own
+  // folder, so it can run beside a dev server in this checkout.
+  ...(process.env.NEXT_DIST_DIR && { distDir: process.env.NEXT_DIST_DIR }),
   // Off for now: with it on, prefetching a link that redirects (a city's old
   // id or name, still shown by a stale page or an open tab) repeats forever,
   // ~20 requests/s. It gave no measurable speed here. Turn it back on once a
