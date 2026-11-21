@@ -89,16 +89,34 @@ function SignUpFormClient() {
   const [isResolving, setIsResolving] = useState(Boolean(placeParam));
   // The map shows where the pick lands (components/PickedPlace.tsx).
   const setPickedPlace = useSetPickedPlace();
-  useEffect(() => () => setPickedPlace(null), [setPickedPlace]);
-  // Only the latest pick's answer counts: an earlier one may land after it.
+  // Only the latest pick's answer counts: an earlier one may land after it,
+  // and none once the form is gone (the map belongs to the next page then).
   const latestPick = useRef<string | undefined>(undefined);
-  const resolveAndShow = (pick: FormCity) => {
+  useEffect(
+    () => () => {
+      latestPick.current = undefined;
+      setPickedPlace(null);
+    },
+    [setPickedPlace],
+  );
+  // A pick from the search keeps its place if the lookup fails (the server
+  // resolves it again on submit). A ?place= link or a pasted block has no
+  // place of its own until the lookup answers: on a failure the form shows no
+  // place rather than the one saved before.
+  const resolveAndShow = (pick: FormCity, { keepPick = false } = {}) => {
     const pickId = pick.pickId ?? pick.id;
     latestPick.current = pickId;
     return (
       resolvePick(pickId)
         .then((resolved) => {
-          if (latestPick.current !== pickId || !resolved) return;
+          if (latestPick.current !== pickId) return;
+          if (!resolved) {
+            if (!keepPick) {
+              setCity(undefined);
+              setPickedPlace(null);
+            }
+            return;
+          }
           setCity(resolved);
           // A page not created yet has no spot of its own: the pick's.
           setPickedPlace({
@@ -107,8 +125,11 @@ function SignUpFormClient() {
             lon: resolved.lon ?? pick.lon,
           });
         })
-        // Keep the pick; the server resolves it again on submit anyway.
-        .catch(() => {})
+        .catch(() => {
+          if (latestPick.current !== pickId || keepPick) return;
+          setCity(undefined);
+          setPickedPlace(null);
+        })
         .finally(() => {
           if (latestPick.current === pickId) setIsResolving(false);
         })
@@ -118,7 +139,7 @@ function SignUpFormClient() {
     setCity(pick);
     setPickedPlace(pick);
     setIsResolving(true);
-    void resolveAndShow(pick);
+    void resolveAndShow(pick, { keepPick: true });
   };
   const onPlaceParam = useEffectEvent((placeId: string) => {
     void resolveAndShow({
@@ -239,9 +260,11 @@ function SignUpFormClient() {
     if (localState.username !== username) {
       setUsername(localState.username);
       setUsernameKey((k) => k + 1); // the input is uncontrolled
-      setKnownUser(undefined);
-      if (localState.username) debouncedGetUser(localState.username);
     }
+    // Looked up again even under the same username: after a move their
+    // listing changed, and "Save" vs "Join" and the autofill read it.
+    setKnownUser(undefined);
+    if (localState.username) debouncedGetUser(localState.username);
     // Only on a new stored value; the fields are read as they are then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stored]);

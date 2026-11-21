@@ -189,6 +189,7 @@ function MovePanel({
 }) {
   const [from, setFrom] = useState<City>();
   const [text, setText] = useState<string>();
+  const [textFailed, setTextFailed] = useState(false);
   useEffect(() => {
     let current = true;
     if (user.cityId)
@@ -196,17 +197,19 @@ function MovePanel({
         .then((c) => current && setFrom(c))
         .catch(() => {});
     // Loaded on demand: it decodes the HN about with `he`, which is heavy.
-    import("@/app/_db/User.client").then(({ getClientUser }) => {
-      if (!current) return;
-      const c = getClientUser(user);
-      setText(
-        aboutText(
-          place,
-          (c.socials ?? []).map((s) => [s.name, s.value]),
-          c.tags ?? [],
-        ),
-      );
-    });
+    import("@/app/_db/User.client")
+      .then(({ getClientUser }) => {
+        if (!current) return;
+        const c = getClientUser(user);
+        setText(
+          aboutText(
+            place,
+            (c.socials ?? []).map((s) => [s.name, s.value]),
+            c.tags ?? [],
+          ),
+        );
+      })
+      .catch(() => current && setTextFailed(true));
     return () => {
       current = false;
     };
@@ -216,9 +219,11 @@ function MovePanel({
     addUser.bind(null, place),
     undefined,
   );
-  const [copied, setCopied] = useState(false);
+  // "failed": the browser refused the clipboard (a permission, or a page not
+  // on https); the text stays shown, to select and copy by hand.
+  const [copied, setCopied] = useState<boolean | "failed">(false);
   useEffect(() => {
-    if (!copied) return;
+    if (copied !== true) return;
     const t = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(t);
   }, [copied]);
@@ -260,13 +265,14 @@ function MovePanel({
             <button
               type="button"
               disabled={!text}
-              onClick={async () => {
-                await navigator.clipboard.writeText(text!);
-                setCopied(true);
-              }}
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(text!)
+                  .then(() => setCopied(true), () => setCopied("failed"))
+              }
               className={`${SECONDARY} shrink-0`}
             >
-              {copied ? "Copied ✓" : "Copy text"}
+              {copied === true ? "Copied ✓" : "Copy text"}
             </button>
           }
         >
@@ -274,8 +280,13 @@ function MovePanel({
             data-testid="move-text"
             className={`${OUTLINE} max-h-24 overflow-y-auto whitespace-pre-wrap rounded-sm bg-[#e3e3dce3] px-2 py-1.5 font-sans`}
           >
-            {text ?? "…"}
+            {text ?? (textFailed ? "Your text didn't load. Reload the page to try again." : "…")}
           </pre>
+          {copied === "failed" && (
+            <p role="status" className="mt-1 text-muted-foreground">
+              Couldn&apos;t copy here: select the text above and copy it.
+            </p>
+          )}
         </Step>
         <Step n={2} title="Paste it over your old meet.hn text">
           <Link

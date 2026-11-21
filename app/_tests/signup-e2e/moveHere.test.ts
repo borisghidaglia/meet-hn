@@ -180,6 +180,27 @@ test.describe("desktop", () => {
     expect((await saved())?.city?.id).toBe(PARIS);
   });
 
+  test("a form open in another tab follows a move: the new place, and Save (they're listed there)", async ({ page, context }) => {
+    const user = await listedInParis(page, "tabs");
+    const form = await context.newPage();
+    await form.goto("/");
+    await expect(form.getByRole("button", { name: "Save", exact: true })).toBeVisible({ timeout: 30_000 });
+
+    // Moved to Toulouse from its page, in the first tab.
+    await page.goto(TOULOUSE_URL);
+    await page.getByRole("button", { name: "Live here? Join" }).click();
+    await expect(page.getByTestId("move-panel")).toBeVisible();
+    hnProfile(user, textFor("meet.hn/city/R35738/Toulouse", user));
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page).toHaveURL(new RegExp(`${TOULOUSE_URL}$`), { timeout: 30_000 });
+    await expect.poll(async () => (await get("USER", user))?.cityId).toBe(TOULOUSE);
+
+    // The open form: Toulouse, and it knows they're listed there now (not
+    // "Join", and its autofill would not bring Paris back).
+    await expect(form.getByTestId("generated-text")).toContainText("meet.hn/city/R35738/Toulouse", { timeout: 20_000 });
+    await expect(form.getByRole("button", { name: "Save", exact: true })).toBeVisible({ timeout: 20_000 });
+  });
+
   test("the old move link (/?place=&from=) is gone: it opens the plain form", async ({ page }) => {
     await listedInParis(page, "from");
     await page.goto(`/?place=${TOULOUSE}&from=${PARIS}`);

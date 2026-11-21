@@ -126,4 +126,12 @@ test("Cmd+V of a meet.hn block, with no field focused, fills the form; other pas
   await expect(generated).toContainText("meet.hn/city/R71525/Paris");
   await expect(generated).not.toContainText("Toulouse");
   await expect(generated).not.toContainText("github.com/other");
+
+  // A block whose place can't be looked up (the request fails): the form
+  // shows no place, not the one it had (Paris) under the new socials.
+  await page.route("**/*", (r) => (r.request().method() === "POST" && r.request().headers()["next-action"] ? r.abort() : r.fallback()));
+  await paste(textFor("meet.hn/city/R35738/Toulouse", "unresolved"));
+  await expect(generated).toContainText("github.com/unresolved", { timeout: 10_000 });
+  await expect(generated).not.toContainText("meet.hn/city/R71525/Paris");
+  await page.unroute("**/*");
 });
