@@ -77,6 +77,10 @@ export function planOldIds(items: Item[], targets: Record<string, OldIdTarget>, 
 function rehome(items: Item[], targets: Record<string, { to: string; create?: Record<string, unknown> }>, reason: (old: string, to: string) => string, now: number): Ops {
   const ix = index(items);
   const ops = empty();
+  // A → B with B → C in the same plan would leave A's users on B, a page that
+  // is also a redirect: point A at C instead.
+  for (const [old, t] of Object.entries(targets))
+    if (targets[t.to] && ix.cities.has(t.to)) throw new Error(`${old} → ${t.to} → ${targets[t.to]!.to}: a chain; point ${old} at ${targets[t.to]!.to}`);
   const groups = new Map<string, Item[]>();
   for (const [old, t] of Object.entries(targets)) {
     const page = ix.cities.get(old);
@@ -122,6 +126,8 @@ export function planWikidataMerges(items: Item[], merges: WikidataMerge[], now =
   const ix = index(items);
   const ops = empty();
   const skipped: string[] = [];
+  for (const m of merges)
+    if (merges.some((n) => n.from === m.to)) throw new Error(`${m.from} → ${m.to}, which merges on: a chain; point ${m.from} at the end of it`);
   for (const m of merges) {
     const from = ix.cities.get(m.from), to = ix.cities.get(m.to);
     if (!from || !to) { skipped.push(`${m.name}: ${!from ? m.from : m.to} is no page`); continue; }

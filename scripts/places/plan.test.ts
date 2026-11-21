@@ -4,7 +4,7 @@ import oldIds from "./data/old-ids.json";
 
 import type { Item, Ops } from "../cityOps";
 import {
-  checkInvariants, invariantsHold, landing, planMissingRedirects, planOldIds, planRemoveUsers, planRenames, planWikidataMerges, usernameHash,
+  checkInvariants, invariantsHold, landing, planMissingRedirects, planOldIds, planRekeys, planRemoveUsers, planRenames, planWikidataMerges, usernameHash,
 } from "./plan";
 
 const city = (id: string, hackers: number, o: Record<string, unknown> = {}): Item => ({ entityType: "CITY", entityId: id, id, name: id, hackers, createdAt: 10, ...o });
@@ -162,5 +162,18 @@ describe("data/old-ids.json", () => {
   it("a created page keeps the name its users picked (only the postcode SK13 1EF becomes Padfield)", () => {
     const renamed = Object.values(targets).filter((t) => t.create && t.create.name !== t.oldName);
     expect(renamed.map((t) => [t.oldName, t.create!.name])).toEqual([["SK13 1EF", "Padfield"]]);
+  });
+});
+
+// A merge onto a page that moves on in the same plan would strand its users
+// on a page that is also a redirect.
+describe("chains are refused", () => {
+  const items = [city("R1", 1), city("R2", 1), city("R3", 1), user("a", "R1"), user("b", "R2"), user("c", "R3")];
+  it("re-keys: R1 → R2 while R2 → R3", () => {
+    expect(() => planRekeys(items, [{ from: "R1", to: "R2", create: {}, why: "x" }, { from: "R2", to: "R3", create: {}, why: "x" }])).toThrow(/chain/);
+  });
+  it("Wikidata merges: R1 → R2 while R2 → R3", () => {
+    const w = { wikidata: "Q1", name: "x" };
+    expect(() => planWikidataMerges(items, [{ from: "R1", to: "R2", ...w }, { from: "R2", to: "R3", ...w }])).toThrow(/chain/);
   });
 });
