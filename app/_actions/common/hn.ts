@@ -8,17 +8,16 @@ const hnApiId = (username: string) => {
 };
 
 // The HN user, as HN's API has it: null when HN has no such user (yet), and
-// no "about" when theirs is empty.
+// no "about" when theirs is empty. Rows are keyed by the returned `id`, never
+// by what was typed: a row's name and its about then always come from the
+// same profile, whatever string reached the URL.
 export async function getHnUser(
   username: string,
-): Promise<null | { about?: string }> {
+): Promise<null | { id: string; about?: string }> {
   const id = hnApiId(username);
   if (id === null) return null;
-  return fetch(`https://hacker-news.firebaseio.com/v0/user/${id}.json`).then(
+  const user = await fetch(`https://hacker-news.firebaseio.com/v0/user/${id}.json`).then(
     (res) => res.json(),
   );
-}
-
-export async function getHnUserAboutSection(username: string) {
-  return (await getHnUser(username))?.about;
+  return typeof user?.id === "string" ? user : null;
 }

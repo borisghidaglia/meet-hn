@@ -3,7 +3,7 @@
 import { decode } from "he";
 import { updateTag } from "next/cache";
 
-import { getHnUserAboutSection } from "@/app/_actions/common/hn";
+import { getHnUser } from "@/app/_actions/common/hn";
 import { citiesChanged } from "@/app/_db/City";
 import { removeSignUp } from "@/app/_db/Membership";
 import { notifyUserDeletion } from "@/app/_lib/telegram";
@@ -16,16 +16,21 @@ export const deleteUser = async (
   message: React.JSX.Element | string;
   wait?: boolean;
 }> => {
-  const { username } = Object.fromEntries(formData);
+  const { username: typed } = Object.fromEntries(formData);
 
-  if (typeof username !== "string" || username === "")
+  if (typeof typed !== "string" || typed === "")
     return {
       success: false,
       message:
         "Can't remove your account if you don't give me your username 😢",
     };
 
-  const about = await getHnUserAboutSection(username);
+  // With an HN profile, only that profile's row (its about is checked below).
+  // Without one, the exact name typed: the only way to remove a row whose
+  // name no HN profile has.
+  const hnUser = await getHnUser(typed);
+  const username = hnUser?.id ?? typed;
+  const about = hnUser?.about;
 
   if (!about) {
     const deleteUserAndUpdateCityPromise = deleteUserAndUpdateCity(username);

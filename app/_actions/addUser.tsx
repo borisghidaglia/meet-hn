@@ -111,13 +111,13 @@ export const addUser = async (
     };
 
   const user: UserWithoutMetadata = {
-    username,
+    username: hnUser.id, // the profile that was read, not what was typed (common/hn.ts)
     cityId: plan.pageId,
     about,
   };
 
   // Saves data to db
-  await applyPlan(plan, username);
+  await applyPlan(plan, user.username);
   await saveUserAndCity(user, city);
   // Ideally we would want something not blocking like waitUntil
   // https://vercel.com/changelog/waituntil-is-now-available-for-vercel-functions
