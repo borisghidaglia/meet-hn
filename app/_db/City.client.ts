@@ -30,8 +30,11 @@ export const debouncedFetchCities = debounce(fetchCities, 300);
 let knownPlaces: Promise<KnownPlace[]> | undefined;
 export const loadKnownPlaces = () =>
   (knownPlaces ??= fetch("/places.json")
-    .then((res) => (res.ok ? (res.json() as Promise<KnownPlace[]>) : []))
+    .then((res) => {
+      if (!res.ok) throw new Error(`places.json: ${res.status}`);
+      return res.json() as Promise<KnownPlace[]>;
+    })
     .catch(() => {
-      knownPlaces = undefined; // try again on the next focus
+      knownPlaces = undefined; // a network error or an error status: try again on the next focus
       return [];
     }));

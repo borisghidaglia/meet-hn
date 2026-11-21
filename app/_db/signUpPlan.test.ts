@@ -69,3 +69,28 @@ describe("planSignUp never re-keys a page", () => {
     expect(await planSignUp("45.46,9.19")).toMatchObject({ pageId: "R44915", resolution: "redirect", create: false });
   });
 });
+
+// No sign-ups on a continent (docs/adr/0002 decision 10), however the pick
+// reaches it.
+describe("planSignUp never lands on a continent", () => {
+  const antarctica: City = {
+    id: "N36966060", name: "Antarctica", fullName: "Antarctica", country: "", countryCode: "aq",
+    hackers: 0, createdAt: 1, lat: -79.4, lon: 0, placeType: "continent", wikidata: "Q51",
+  };
+  const station: Place = {
+    id: "N123", name: "A station", fullName: "A station, Antarctica", country: "", countryCode: "aq", state: null,
+    lat: -77.8, lon: 166.7, bbox: null, placeType: "village", wikidata: null, category: "place", type: "village",
+  };
+
+  it("not through a redirect to it", async () => {
+    vi.mocked(loadDirectory).mockResolvedValue(directory([antarctica], [[station.id, antarctica.id]]) as never);
+    vi.mocked(lookupOsm).mockResolvedValue(station);
+    expect(await planSignUp(station.id)).toBeNull();
+  });
+
+  it("not through the same Wikidata item", async () => {
+    vi.mocked(loadDirectory).mockResolvedValue(directory([antarctica]) as never);
+    vi.mocked(lookupOsm).mockResolvedValue({ ...station, wikidata: "Q51" });
+    expect(await planSignUp(station.id)).toBeNull();
+  });
+});

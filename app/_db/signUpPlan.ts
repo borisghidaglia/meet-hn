@@ -45,9 +45,10 @@ export async function planSignUp(pickId: string): Promise<SignUpPlan | null> {
   const r = resolvePlace(pick, dir);
   if (r.kind === "new")
     return { ...base, pageId: pick.id, resolution: "new", city: placeToCity(pick, Date.now()), create: true, suspects: r.suspects };
-  if (r.kind !== "match") return { ...base, pageId: r.pageId, resolution: r.kind, city: dir.cities.get(r.pageId)! };
-
   const page = dir.cities.get(r.pageId)!;
+  if (isContinent(page)) return null; // reached by a redirect or the same Wikidata item: still no sign-ups
+  if (r.kind !== "match") return { ...base, pageId: r.pageId, resolution: r.kind, city: page };
+
   const reason = `sign-up pick ${pick.id} matched ${page.id} by ${r.rule}`;
   return {
     ...base, matchedPageId: page.id, pageId: page.id, resolution: "match", rule: r.rule, city: page,
