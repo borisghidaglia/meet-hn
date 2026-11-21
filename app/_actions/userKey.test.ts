@@ -35,9 +35,9 @@ beforeEach(() => {
 });
 
 describe("sign-up", () => {
-  it("saves the row under the id HN returned, not the name typed", async () => {
+  it.each(["x/../pg", "\tpg", "pg\n"])("saves the row under the id HN returned, not the name typed (%j)", async (typed) => {
     hn.user = { id: "pg", about: "meet.hn/city/R1/Somewhere" };
-    await addUser({ id: "R1", pickId: "R1" } as never, undefined, form("x/../pg"));
+    await addUser({ id: "R1", pickId: "R1" } as never, undefined, form(typed));
     expect(saveSignUp).toHaveBeenCalledTimes(1);
     expect(saveSignUp.mock.calls[0]?.[0].username).toBe("pg");
   });
