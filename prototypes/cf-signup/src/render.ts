@@ -43,7 +43,8 @@ const userHref = (u: PageUser) =>
   u.socials.some((s) => s.name === "at.hn") ? `https://${u.username}.at.hn` : `https://news.ycombinator.com/user?id=${u.username}`;
 const km = (d: number) => (d < 1 ? "<1" : String(Math.round(d)));
 
-export function renderTemplate(city: MapCity, users: PageUser[], nb: Nearby): string {
+// `zoom`: the map preview's zoom (app/_lib/mapView.ts placeZoom), as the live page sets it.
+export function renderTemplate(city: MapCity, users: PageUser[], nb: Nearby, zoom?: number): string {
   const title = `${placeName(city)} · meet.hn`;
   const path = cityPath(city);
   const withInterests = users.filter((u) => u.tags.length).length;
@@ -51,7 +52,7 @@ export function renderTemplate(city: MapCity, users: PageUser[], nb: Nearby): st
   s += `<title>${esc(title)}</title><meta name="description" content="${esc(description(city))}"><link rel="canonical" href="https://meet.hn${path}">`;
   s += `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description(city))}"><meta property="og:url" content="https://meet.hn${path}"><meta property="og:image" content="https://meet.hn/opengraph-image.png">`;
   s += `<link rel="stylesheet" href="/assets/app.css"><link rel="preload" href="/map.json" as="fetch" crossorigin><script type="module" src="/assets/app.js"></script></head>`;
-  s += `<body><main data-map-preview-city="${city.lat},${city.lon}"><p class="text-3xl">${flag(city.countryCode)}</p><section>`;
+  s += `<body><main data-map-preview-city="${city.lat},${city.lon}${zoom === undefined ? "" : `,${zoom}`}"><p class="text-3xl">${flag(city.countryCode)}</p><section>`;
   s += `<p><span class="mr-2 text-xl font-semibold">${city.hackers}</span>${city.hackers === 1 ? "hacker" : "hackers"} in ${esc(placeName(city))}</p>`;
   if (city.communityLinks?.length) {
     s += `<div class="mt-2 flex items-center gap-2"><p class="font-semibold">Community Links</p></div><ul class="list-inside">`;

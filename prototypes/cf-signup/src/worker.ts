@@ -27,24 +27,23 @@ import { decodeEntities, linkedCityId, parseSocials, parseTags, type Social } fr
 import { nearby, type GeoPlace } from "./nearby.ts";
 import { cityPath, renderReact, renderTemplate, type MapCity, type PageUser } from "./render.ts";
 import type { SignUpParams } from "./workflow.ts";
+import { Ctx, type Options } from "./ctx.ts";
+import { bench, signUpLive, putTestUser, resetTest, type LiveSignUp } from "./live.ts";
 
 export { SignUpWorkflow } from "./workflow.ts";
 
-interface Env {
+export interface Env {
   DB: D1Database;
   PAGES: R2Bucket;
   SIGNUP: Workflow<SignUpParams>;
   HN_API: string; // https://hacker-news.firebaseio.com in production
+  NOMINATIM_API: string; // https://nominatim.openstreetmap.org in production
+  TELEGRAM_API: string; // https://api.telegram.org/bot<token> in production
+  LISTS_API: string; // the account's Bulk Redirects list items API in production
   PURGE_API: string; // https://api.cloudflare.com/client/v4/zones/<zone>/purge_cache in production
 }
 
-type Options = {
-  render?: "template" | "react";
-  reparse?: boolean; // parse every shown user's about again (as the Next page does) instead of reading stored socials
-  dryWrites?: boolean; // measurement only: encode each file as a put would, but skip the local R2 simulator
-  failAfterWrites?: number; // test only: the R2 write after this many fails
-  repairAfterMs?: number; // marks older than this are repaired by the next sign-up (default 30 s)
-};
+
 type SignUp = Options & { username: string; cityId: string; maxPages?: number };
 
 type MapFile = { updatedAt: number; cities: MapCity[] };
@@ -55,55 +54,15 @@ const PAGE_META = { contentType: "text/html; charset=utf-8", cacheControl: "publ
 const JSON_META = { contentType: "application/json", cacheControl: "public, max-age=0, must-revalidate" };
 const REPAIR_AFTER_MS = 30_000;
 
-// Counts every call leaving the Worker: fetch (external) and D1/R2 (bindings).
-class Ctx {
-  calls = { fetch: 0, d1: 0, r2: 0 };
-  rows = { read: 0, written: 0 };
-  writes = 0;
-  constructor(readonly env: Env, readonly o: Options) {}
-  async batch(statements: D1PreparedStatement[]) {
-    this.calls.d1++;
-    return (await this.env.DB.batch(statements)).map((r) => this.count(r));
-  }
-  async all<T>(statement: D1PreparedStatement) {
-    this.calls.d1++;
-    return this.count(await statement.all<T>());
-  }
-  private count<T>(r: D1Result<T>) {
-    this.rows.read += r.meta.rows_read ?? 0;
-    this.rows.written += r.meta.rows_written ?? 0;
-    return r;
-  }
-  private issued: Promise<unknown>[] = [];
-  put(key: string, body: string, httpMetadata: R2HTTPMetadata): Promise<unknown> {
-    this.calls.r2++;
-    // The simulated failure lands once the earlier writes are done, so the
-    // files really are half written (a bare reject would cancel them).
-    if (this.o.failAfterWrites !== undefined && this.writes++ >= this.o.failAfterWrites)
-      return Promise.allSettled(this.issued).then(() => Promise.reject(new Error(`simulated R2 failure on ${key}`)));
-    const p = this.o.dryWrites ? Promise.resolve(new TextEncoder().encode(body)) : this.env.PAGES.put(key, body, { httpMetadata });
-    this.issued.push(p);
-    return p;
-  }
-  async get(key: string) {
-    this.calls.r2++;
-    return this.env.PAGES.get(key);
-  }
-  async fetch(url: string, init?: RequestInit) {
-    this.calls.fetch++;
-    return fetch(url, init);
-  }
-  summary() {
-    const { fetch, d1, r2 } = this.calls;
-    return { ...this.calls, external: fetch, bindings: d1 + r2, total: fetch + d1 + r2 };
-  }
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     try {
       if (request.method === "POST" && url.pathname === "/api/signup") return await startSignUp((await request.json()) as Omit<SignUpParams, "about">, env);
+      if (request.method === "POST" && url.pathname === "/api/signup-live") return await signUpLive((await request.json()) as LiveSignUp, env);
+      if (url.pathname === "/__bench") return await bench(url.searchParams.get("what") ?? "", env);
+      if (request.method === "POST" && url.pathname === "/__reset") return await resetTest((await request.json()) as { pages: string[]; redirects: string[] }, env);
+      if (request.method === "POST" && url.pathname === "/__user") return await putTestUser((await request.json()) as { username: string; cityId: string }, env);
       if (request.method === "POST" && url.pathname === "/api/signup-direct") return await signUp((await request.json()) as SignUp, env);
       if (request.method === "GET" && url.pathname === "/__status") return Response.json(await (await env.SIGNUP.get(url.searchParams.get("id")!)).status());
       if (request.method === "POST" && url.pathname === "/__fault") return await armFault((await request.json()) as { name: string; times: number; after?: number }, env);

@@ -5,9 +5,12 @@ compatibility_date = "2026-10-01"
 workers_dev = false
 
 [vars]
-# Local mock server (scripts/mock.ts) standing in for the HN API and the purge API.
+# Local mock server (scripts/mock.ts) standing in for every outside API.
 HN_API = "http://127.0.0.1:8788"
 PURGE_API = "http://127.0.0.1:8788/purge"
+NOMINATIM_API = "http://127.0.0.1:8788/nominatim"
+TELEGRAM_API = "http://127.0.0.1:8788/telegram"
+LISTS_API = "http://127.0.0.1:8788/lists"
 
 [[d1_databases]]
 binding = "DB"
