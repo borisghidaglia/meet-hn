@@ -1,0 +1,25 @@
+# Local only: run with `wrangler dev --local`. No account, never deployed.
+name = "meet-hn-signup-prototype"
+main = "src/worker.ts"
+compatibility_date = "2026-10-01"
+workers_dev = false
+
+[vars]
+# Local mock server (scripts/mock.ts) standing in for the HN API and the purge API.
+HN_API = "http://127.0.0.1:8788"
+PURGE_API = "http://127.0.0.1:8788/purge"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "meet-hn-proto"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[r2_buckets]]
+binding = "PAGES"
+bucket_name = "meet-hn-pages-proto"
+
+# The sign-up Workflow (src/workflow.ts): each step retried on its own. No cron.
+[[workflows]]
+name = "meet-hn-signup"
+binding = "SIGNUP"
+class_name = "SignUpWorkflow"

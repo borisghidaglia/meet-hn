@@ -1,0 +1,18 @@
+{
+  "name": "meet-hn-cf-prototype",
+  "private": true,
+  "type": "module",
+  "description": "Local-only prototype of the all-Cloudflare sign-up Worker, to measure its CPU time. Never deployed.",
+  "scripts": {
+    "seed": "node --experimental-strip-types --no-warnings scripts/seed.ts",
+    "dev": "wrangler dev --local --port 8787 --inspector-port 9229",
+    "measure": "node --experimental-strip-types --no-warnings scripts/measure.ts"
+  },
+  "devDependencies": {
+    "wrangler": "4.156.0"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
