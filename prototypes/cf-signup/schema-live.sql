@@ -19,14 +19,20 @@ CREATE TABLE pages (
   place_type TEXT,
   wikidata TEXT,
   community_links TEXT,
-  created_at INTEGER
+  created_at INTEGER,
+  zoom INTEGER -- the map preview's zoom (placeZoom), kept up to date by the sign-up
 );
+-- What the sign-up looks up instead of reading every page (src/live.ts).
+CREATE INDEX pages_wikidata ON pages (wikidata);
+CREATE INDEX pages_country ON pages (lower(country_code));
+CREATE INDEX pages_lat ON pages (lat, lon);
 CREATE TABLE redirects (
   id TEXT PRIMARY KEY,
   to_id TEXT NOT NULL,
   reason TEXT,
   created_at INTEGER
 );
+CREATE INDEX redirects_to ON redirects (to_id);
 CREATE TABLE suspects (
   id TEXT PRIMARY KEY,
   pick_id TEXT NOT NULL,

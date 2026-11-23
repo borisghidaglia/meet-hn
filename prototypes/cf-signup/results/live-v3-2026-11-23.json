@@ -1,0 +1,322 @@
+[
+  {
+    "variant": "indexed lookups + split map, own work",
+    "case": "typical: join a 4-member page",
+    "resolution": "page",
+    "kind": "added",
+    "pages": 1,
+    "users": 5,
+    "firstRunMs": 6.56,
+    "warmMedianMs": 5.26,
+    "warmMaxMs": 6.81,
+    "ownJsMs": 0.83,
+    "runtimeMs": 4.54,
+    "gcMs": 0,
+    "calls": {
+      "fetch": 3,
+      "d1": 3,
+      "r2": 4,
+      "external": 3,
+      "bindings": 7,
+      "total": 10
+    },
+    "d1Rows": {
+      "read": 35,
+      "written": 10
+    },
+    "redirectsWritten": 0,
+    "suspects": 0,
+    "htmlKB": 3.1,
+    "countsKB": 11.4,
+    "pagesRead": 1,
+    "zoomsChanged": 0,
+    "topSelfMs": [
+      "1.11 fetch @ -:-1",
+      "0.90 _wrappedFetch @ cloudflare-internal:d1-api:166",
+      "0.79 signUpLive @ worker.js:18219",
+      "0.57 get @ -:-1",
+      "0.53 encode @ -:-1",
+      "0.13 (program) @ -:-1"
+    ]
+  },
+  {
+    "variant": "indexed lookups + split map, own work",
+    "case": "biggest page: join the 56-member page",
+    "resolution": "page",
+    "kind": "added",
+    "pages": 1,
+    "users": 57,
+    "firstRunMs": 5.15,
+    "warmMedianMs": 5.75,
+    "warmMaxMs": 7.62,
+    "ownJsMs": 1.37,
+    "runtimeMs": 4.75,
+    "gcMs": 0,
+    "calls": {
+      "fetch": 3,
+      "d1": 3,
+      "r2": 4,
+      "external": 3,
+      "bindings": 7,
+      "total": 10
+    },
+    "d1Rows": {
+      "read": 139,
+      "written": 10
+    },
+    "redirectsWritten": 0,
+    "suspects": 0,
+    "htmlKB": 30.8,
+    "countsKB": 11.4,
+    "pagesRead": 1,
+    "zoomsChanged": 0,
+    "topSelfMs": [
+      "2.81 fetch @ -:-1",
+      "0.84 _send @ cloudflare-internal:d1-api:200",
+      "0.67 (anon) @ worker.js:18373",
+      "0.58 get @ -:-1",
+      "0.19 (anon) @ -:-1",
+      "0.13 signUpLive @ worker.js:18219"
+    ]
+  },
+  {
+    "variant": "indexed lookups + split map, own work",
+    "case": "worst A: move out of the 56-member page, pick matches the 45-member page by Wikidata (redirect written)",
+    "resolution": "match",
+    "kind": "moved",
+    "pages": 2,
+    "users": 102,
+    "firstRunMs": 6.87,
+    "warmMedianMs": 6.7,
+    "warmMaxMs": 7.41,
+    "ownJsMs": 1.15,
+    "runtimeMs": 5.56,
+    "gcMs": 0,
+    "calls": {
+      "fetch": 5,
+      "d1": 4,
+      "r2": 5,
+      "external": 5,
+      "bindings": 9,
+      "total": 14
+    },
+    "d1Rows": {
+      "read": 478,
+      "written": 16
+    },
+    "redirectsWritten": 1,
+    "suspects": 0,
+    "htmlKB": 61.3,
+    "countsKB": 11.4,
+    "pagesRead": 62,
+    "zoomsChanged": 0,
+    "topSelfMs": [
+      "3.32 fetch @ -:-1",
+      "0.74 addD1MetaToSpan @ cloudflare-internal:d1-api:631",
+      "0.58 (anon) @ -:-1",
+      "0.58 get @ -:-1",
+      "0.53 signUpLive @ worker.js:18219",
+      "0.13 toJson @ cloudflare-internal:d1-api:615"
+    ]
+  },
+  {
+    "variant": "indexed lookups + split map, own work",
+    "case": "worst B: move out of the 56-member page, pick an address → new page with a suspected duplicate",
+    "resolution": "new",
+    "kind": "moved",
+    "pages": 2,
+    "users": 57,
+    "firstRunMs": 7.33,
+    "warmMedianMs": 7.6,
+    "warmMaxMs": 9.79,
+    "ownJsMs": 1.88,
+    "runtimeMs": 5.75,
+    "gcMs": 0,
+    "calls": {
+      "fetch": 6,
+      "d1": 4,
+      "r2": 5,
+      "external": 6,
+      "bindings": 9,
+      "total": 15
+    },
+    "d1Rows": {
+      "read": 345,
+      "written": 21
+    },
+    "redirectsWritten": 0,
+    "suspects": 1,
+    "htmlKB": 32,
+    "countsKB": 11.6,
+    "pagesRead": 49,
+    "zoomsChanged": 1,
+    "topSelfMs": [
+      "2.27 fetch @ -:-1",
+      "1.92 (anon) @ cloudflare-internal:d1-api:222",
+      "0.72 (anon) @ cloudflare-internal:d1-api:121",
+      "0.66 fetch @ worker.js:18668",
+      "0.58 get @ -:-1",
+      "0.53 lookupOsm @ worker.js:18170"
+    ]
+  },
+  {
+    "variant": "indexed lookups + split map, + local R2 writes",
+    "case": "typical: join a 4-member page",
+    "resolution": "page",
+    "kind": "added",
+    "pages": 1,
+    "users": 5,
+    "firstRunMs": 6.46,
+    "warmMedianMs": 8.04,
+    "warmMaxMs": 10,
+    "ownJsMs": 1.37,
+    "runtimeMs": 6.72,
+    "gcMs": 0,
+    "calls": {
+      "fetch": 3,
+      "d1": 3,
+      "r2": 4,
+      "external": 3,
+      "bindings": 7,
+      "total": 10
+    },
+    "d1Rows": {
+      "read": 35,
+      "written": 10
+    },
+    "redirectsWritten": 0,
+    "suspects": 0,
+    "htmlKB": 3.2,
+    "countsKB": 11.4,
+    "pagesRead": 1,
+    "zoomsChanged": 0,
+    "topSelfMs": [
+      "3.77 (anon) @ cloudflare-internal:d1-api:121",
+      "3.10 put @ -:-1",
+      "0.84 _send @ cloudflare-internal:d1-api:200",
+      "0.74 get @ -:-1",
+      "0.72 __name @ worker.js:6",
+      "0.46 fetch @ -:-1"
+    ]
+  },
+  {
+    "variant": "indexed lookups + split map, + local R2 writes",
+    "case": "biggest page: join the 56-member page",
+    "resolution": "page",
+    "kind": "added",
+    "pages": 1,
+    "users": 57,
+    "firstRunMs": 7.09,
+    "warmMedianMs": 10.41,
+    "warmMaxMs": 26.73,
+    "ownJsMs": 0.84,
+    "runtimeMs": 9.84,
+    "gcMs": 0,
+    "calls": {
+      "fetch": 3,
+      "d1": 3,
+      "r2": 4,
+      "external": 3,
+      "bindings": 7,
+      "total": 10
+    },
+    "d1Rows": {
+      "read": 139,
+      "written": 10
+    },
+    "redirectsWritten": 0,
+    "suspects": 0,
+    "htmlKB": 30.8,
+    "countsKB": 11.4,
+    "pagesRead": 1,
+    "zoomsChanged": 0,
+    "topSelfMs": [
+      "3.44 put @ -:-1",
+      "2.36 fetch @ -:-1",
+      "0.84 (anon) @ cloudflare-internal:d1-api:121",
+      "0.74 (program) @ -:-1",
+      "0.58 get @ -:-1",
+      "0.53 (anon) @ worker.js:18374"
+    ]
+  },
+  {
+    "variant": "indexed lookups + split map, + local R2 writes",
+    "case": "worst A: move out of the 56-member page, pick matches the 45-member page by Wikidata (redirect written)",
+    "resolution": "match",
+    "kind": "moved",
+    "pages": 2,
+    "users": 102,
+    "firstRunMs": 20.42,
+    "warmMedianMs": 12.29,
+    "warmMaxMs": 14.87,
+    "ownJsMs": 1.56,
+    "runtimeMs": 10.72,
+    "gcMs": 0,
+    "calls": {
+      "fetch": 5,
+      "d1": 4,
+      "r2": 5,
+      "external": 5,
+      "bindings": 9,
+      "total": 14
+    },
+    "d1Rows": {
+      "read": 478,
+      "written": 16
+    },
+    "redirectsWritten": 1,
+    "suspects": 0,
+    "htmlKB": 61.3,
+    "countsKB": 11.4,
+    "pagesRead": 62,
+    "zoomsChanged": 0,
+    "topSelfMs": [
+      "4.53 put @ -:-1",
+      "3.52 fetch @ -:-1",
+      "1.16 (anon) @ cloudflare-internal:d1-api:121",
+      "0.58 get @ -:-1",
+      "0.53 (anon) @ -:-1",
+      "0.26 (program) @ -:-1"
+    ]
+  },
+  {
+    "variant": "indexed lookups + split map, + local R2 writes",
+    "case": "worst B: move out of the 56-member page, pick an address → new page with a suspected duplicate",
+    "resolution": "new",
+    "kind": "moved",
+    "pages": 2,
+    "users": 57,
+    "firstRunMs": 12.23,
+    "warmMedianMs": 13.24,
+    "warmMaxMs": 17.77,
+    "ownJsMs": 1.59,
+    "runtimeMs": 11.4,
+    "gcMs": 0,
+    "calls": {
+      "fetch": 6,
+      "d1": 4,
+      "r2": 5,
+      "external": 6,
+      "bindings": 9,
+      "total": 15
+    },
+    "d1Rows": {
+      "read": 345,
+      "written": 21
+    },
+    "redirectsWritten": 0,
+    "suspects": 1,
+    "htmlKB": 32,
+    "countsKB": 11.6,
+    "pagesRead": 49,
+    "zoomsChanged": 1,
+    "topSelfMs": [
+      "4.35 put @ -:-1",
+      "2.88 fetch @ -:-1",
+      "2.09 signUpLive @ worker.js:18219",
+      "0.72 _send @ cloudflare-internal:d1-api:200",
+      "0.71 json @ -:-1",
+      "0.71 _wrappedFetch @ cloudflare-internal:d1-api:166"
+    ]
+  }
+]

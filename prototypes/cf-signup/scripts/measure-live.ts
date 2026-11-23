@@ -1,4 +1,4 @@
-// CPU time of one sign-up as live does it (src/live.ts), measured as
+// CPU time of one sign-up as live does it (src/live.ts: indexed lookups, split map), measured as
 // scripts/measure.ts does: a V8 CPU profile of the Worker's isolate around each
 // request, through wrangler dev's inspector; only busy samples are summed
 // ("(idle)" dropped). Split as scripts/split.ts does: the Worker's own JS, the
@@ -11,7 +11,8 @@ const WORKER = "http://127.0.0.1:8787";
 const MOCK = "http://127.0.0.1:8788";
 const RUNS = Number(process.argv[2] ?? 9);
 
-const dir = JSON.parse(fs.readFileSync(".seed/directory.json", "utf8")) as { pages: any[] };
+const un = (v: any): any => v.S ?? (v.N !== undefined ? Number(v.N) : v.L ? v.L.map(un) : v.M ? Object.fromEntries(Object.entries(v.M).map(([k, x]) => [k, un(x)])) : v.BOOL ?? null);
+const dir = { pages: JSON.parse(fs.readFileSync(".seed/live-CITY.json", "utf8")).Items.map((i: any) => Object.fromEntries(Object.entries(i).map(([k, v]) => [k, un(v)]))) as any[] };
 const withMembers = dir.pages.filter((p) => p.hackers > 0);
 const typical = withMembers.filter((p) => p.hackers === 4 && p.lat !== undefined).sort((a, b) => (a.id < b.id ? -1 : 1))[0]; // per-member median page size
 const biggest = [...withMembers].sort((a, b) => b.hackers - a.hackers)[0];
@@ -59,10 +60,8 @@ const CASES: Case[] = [
   },
 ];
 const VARIANTS = [
-  { label: "directory as one R2 file", directory: "file", dryWrites: true },
-  { label: "directory as D1 rows", directory: "d1", dryWrites: true },
-  { label: "one file, + local R2 writes", directory: "file", dryWrites: false },
-  { label: "D1 rows, + local R2 writes", directory: "d1", dryWrites: false },
+  { label: "indexed lookups + split map, own work", dryWrites: true },
+  { label: "indexed lookups + split map, + local R2 writes", dryWrites: false },
 ] as const;
 
 // --- inspector ---
@@ -114,7 +113,7 @@ async function signUp(c: Case, v: (typeof VARIANTS)[number]) {
   const about = `meet.hn/city/${link}<p>Socials:<p>- github.com/${username}<p>- x.com/${username}<p>- ${username}.at.hn<p>- linkedin.com/in/${username}<p>Interests:<p>Programming, Open Source, Hiking<p>---`;
   await post("/__hn", { username, about });
   await cdp("Profiler.start");
-  const res = await fetch(`${WORKER}/api/signup-live`, { method: "POST", body: JSON.stringify({ username, pickId, directory: v.directory, dryWrites: v.dryWrites }) });
+  const res = await fetch(`${WORKER}/api/signup-live`, { method: "POST", body: JSON.stringify({ username, pickId, dryWrites: v.dryWrites }) });
   const body = (await res.json()) as any;
   const { profile } = await cdp("Profiler.stop");
   if (!body.ok) throw new Error(`${c.label}: ${JSON.stringify(body)}`);
@@ -139,7 +138,7 @@ for (const v of VARIANTS)
       warmMaxMs: +Math.max(...warm.map((r) => r.total)).toFixed(2),
       ownJsMs: +median(warm.map((r) => r.own)).toFixed(2), runtimeMs: +median(warm.map((r) => r.runtime)).toFixed(2), gcMs: +median(warm.map((r) => r.gc)).toFixed(2),
       calls: last.calls, d1Rows: last.d1Rows, redirectsWritten: last.redirectsWritten, suspects: last.suspects,
-      htmlKB: +(last.htmlBytes / 1024).toFixed(1), mapKB: +(last.mapBytes / 1024).toFixed(1), dirKB: +(last.dirBytes / 1024).toFixed(1),
+      htmlKB: +(last.htmlBytes / 1024).toFixed(1), countsKB: +(last.countsBytes / 1024).toFixed(1), pagesRead: last.pagesRead, zoomsChanged: last.zoomsChanged,
       topSelfMs: runs.at(-1)!.top,
     };
     rows.push(row);

@@ -4,6 +4,10 @@ main = "src/worker.ts"
 compatibility_date = "2026-10-01"
 workers_dev = false
 
+# The map page and its assets (public/); the Worker serves /api, the pages and the map files.
+[assets]
+directory = "./public"
+
 [vars]
 # Local mock server (scripts/mock.ts) standing in for every outside API.
 HN_API = "http://127.0.0.1:8788"

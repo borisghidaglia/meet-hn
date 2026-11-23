@@ -28,7 +28,7 @@ import { nearby, type GeoPlace } from "./nearby.ts";
 import { cityPath, renderReact, renderTemplate, type MapCity, type PageUser } from "./render.ts";
 import type { SignUpParams } from "./workflow.ts";
 import { Ctx, type Options } from "./ctx.ts";
-import { bench, signUpLive, putTestUser, resetTest, type LiveSignUp } from "./live.ts";
+import { bench, check as checkLive, putTestUser, rebuild, resetTest, signUpLive, type LiveSignUp } from "./live.ts";
 
 export { SignUpWorkflow } from "./workflow.ts";
 
@@ -62,11 +62,18 @@ export default {
       if (request.method === "POST" && url.pathname === "/api/signup-live") return await signUpLive((await request.json()) as LiveSignUp, env);
       if (url.pathname === "/__bench") return await bench(url.searchParams.get("what") ?? "", env);
       if (request.method === "POST" && url.pathname === "/__reset") return await resetTest((await request.json()) as { pages: string[]; redirects: string[] }, env);
+      if (request.method === "POST" && url.pathname === "/__rebuild") return await rebuild((await request.json()) as { render?: boolean }, env);
+      if (request.method === "POST" && url.pathname === "/__check-live") return await checkLive((await request.json()) as { sample?: number }, env);
       if (request.method === "POST" && url.pathname === "/__user") return await putTestUser((await request.json()) as { username: string; cityId: string }, env);
       if (request.method === "POST" && url.pathname === "/api/signup-direct") return await signUp((await request.json()) as SignUp, env);
       if (request.method === "GET" && url.pathname === "/__status") return Response.json(await (await env.SIGNUP.get(url.searchParams.get("id")!)).status());
       if (request.method === "POST" && url.pathname === "/__fault") return await armFault((await request.json()) as { name: string; times: number; after?: number }, env);
       if (request.method === "POST" && url.pathname === "/__check") return await check((await request.json()) as { cityId: string; username: string; since: number }, env);
+      // The static site: pages and map files from R2 (the map page itself is public/index.html).
+      if (request.method === "GET" && (url.pathname.startsWith("/city/") || url.pathname.startsWith("/map/"))) {
+        const obj = await env.PAGES.get(url.pathname.slice(1));
+        if (obj) return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "application/octet-stream", "cache-control": "no-store" } });
+      }
     } catch (e) {
       return Response.json({ ok: false, error: String(e) }, { status: 500 });
     }

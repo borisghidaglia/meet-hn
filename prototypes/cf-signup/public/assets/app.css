@@ -1,0 +1,12 @@
+/* Local prototype only: just enough styling to read a page. */
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }
+main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+.status { position: fixed; bottom: 12px; left: 12px; z-index: 1000; background: #fff; padding: 4px 10px; border-radius: 6px; font: 13px system-ui; box-shadow: 0 1px 4px #0003; }
+.text-3xl { font-size: 2rem; margin: 0; }
+.text-xl { font-size: 1.25rem; } .font-semibold { font-weight: 600; } .font-medium { font-weight: 500; } .mr-2 { margin-right: .5rem; }
+.grid { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; align-items: center; }
+.grid p { margin: .25rem 0; } .col-span-full { grid-column: 1 / -1; } hr { border: 0; border-top: 1px solid #eee; width: 100%; }
+ul.flex { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; padding: 0; margin: 0; }
+.user-tags { display: flex; gap: .25rem; } .tag { background: #f3f3f3; border-radius: 4px; padding: 0 .4rem; font-size: .85rem; }
+.interests { display: block; margin: .75rem 0; color: #555; } .grayscale img { filter: grayscale(1); } a { color: #c50; }
+.back { display: block; margin-bottom: .5rem; }

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meet.hn prototype map</title>
+<!-- Local prototype only: the map from the two map files (src/rows.ts). -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/assets/app.css">
+<style>html, body, #map { height: 100%; margin: 0; } .count { background: #ff6600; color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 600 12px system-ui; border: 2px solid #fff; box-sizing: border-box; }</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="status" class="status">Loading…</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(async () => {
+  const at = new URLSearchParams(location.search).get("at")?.split(",").map(Number);
+  const map = L.map("map", { worldCopyJump: true }).setView(at && at.length === 2 ? at : [30, 10], at ? 10 : 3);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map);
+  const [base, counts] = await Promise.all(["base", "counts"].map((f) => fetch(`/map/${f}.json`).then((r) => r.json())));
+  const segment = (s) => encodeURIComponent(s).replaceAll("%2C", ",");
+  const path = (p) => `/city/${segment(p.id)}/${segment(p.name.split(" ").join("-"))}`;
+  let shown = 0, people = 0;
+  for (const p of [...base.places, ...counts.added]) {
+    const n = counts.counts[p.id] ?? 0;
+    if (n <= 0) continue;
+    shown++; people += n;
+    const size = Math.min(40, 18 + Math.sqrt(n) * 3);
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "", html: `<div class="count" style="width:${size}px;height:${size}px">${n}</div>`, iconSize: [size, size] }) })
+      .bindPopup(`<a href="${path(p)}"><b>${p.name}</b></a>${p.country ? `, ${p.country}` : ""}<br>${n} ${n === 1 ? "hacker" : "hackers"}`)
+      .addTo(map);
+  }
+  document.getElementById("status").textContent = `${shown} places, ${people} hackers (base ${base.places.length} + added ${counts.added.length})`;
+})();
+</script>
+</body>
+</html>

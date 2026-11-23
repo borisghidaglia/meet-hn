@@ -51,7 +51,7 @@ export function renderTemplate(city: MapCity, users: PageUser[], nb: Nearby, zoo
   let s = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`;
   s += `<title>${esc(title)}</title><meta name="description" content="${esc(description(city))}"><link rel="canonical" href="https://meet.hn${path}">`;
   s += `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description(city))}"><meta property="og:url" content="https://meet.hn${path}"><meta property="og:image" content="https://meet.hn/opengraph-image.png">`;
-  s += `<link rel="stylesheet" href="/assets/app.css"><link rel="preload" href="/map.json" as="fetch" crossorigin><script type="module" src="/assets/app.js"></script></head>`;
+  s += `<link rel="stylesheet" href="/assets/app.css"><link rel="preload" href="/map/base.json" as="fetch" crossorigin><link rel="preload" href="/map/counts.json" as="fetch" crossorigin><script type="module" src="/assets/app.js"></script></head>`;
   s += `<body><main data-map-preview-city="${city.lat},${city.lon}${zoom === undefined ? "" : `,${zoom}`}"><p class="text-3xl">${flag(city.countryCode)}</p><section>`;
   s += `<p><span class="mr-2 text-xl font-semibold">${city.hackers}</span>${city.hackers === 1 ? "hacker" : "hackers"} in ${esc(placeName(city))}</p>`;
   if (city.communityLinks?.length) {

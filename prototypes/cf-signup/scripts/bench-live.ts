@@ -1,7 +1,7 @@
 // CPU of each piece of the live sign-up on its own (src/live.ts bench), profiled
 // as scripts/measure-live.ts does.   npm run bench-live -- [runs]
 const RUNS = Number(process.argv[2] ?? 15);
-const WHAT = ["empty", "d1-one", "fetch-one", "map", "directory-file-get", "directory-file", "directory-d1", "render-56"];
+const WHAT = ["empty", "lookups", "subset-fr", "window-paris", "counts", "render-56"];
 const targets = (await (await fetch("http://127.0.0.1:9229/json")).json()) as any[];
 const { default: WS } = await import("ws");
 const ws: any = new WS(targets[0].webSocketDebuggerUrl, { headers: { Origin: "http://localhost" } });
