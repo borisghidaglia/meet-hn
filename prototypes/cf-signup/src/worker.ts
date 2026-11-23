@@ -28,11 +28,13 @@ import { nearby, type GeoPlace } from "./nearby.ts";
 import { cityPath, renderReact, renderTemplate, type MapCity, type PageUser } from "./render.ts";
 import type { SignUpParams } from "./workflow.ts";
 import { Ctx, type Options } from "./ctx.ts";
-import { bench, check as checkLive, putTestUser, rebuild, resetTest, signUpLive, type LiveSignUp } from "./live.ts";
+import { flightOf, routeTree } from "./ui/page.ts";
+import { bench, check as checkLive, pagePath, putTestUsers, renderPageRequest, putTestUser, rebuild, repairMarks, resetTest, signUpLive, type LiveSignUp } from "./live.ts";
 
 export { SignUpWorkflow } from "./workflow.ts";
 
 export interface Env {
+  ASSETS: Fetcher; // ui/: the Next build's files
   DB: D1Database;
   PAGES: R2Bucket;
   SIGNUP: Workflow<SignUpParams>;
@@ -60,26 +62,70 @@ export default {
     try {
       if (request.method === "POST" && url.pathname === "/api/signup") return await startSignUp((await request.json()) as Omit<SignUpParams, "about">, env);
       if (request.method === "POST" && url.pathname === "/api/signup-live") return await signUpLive((await request.json()) as LiveSignUp, env);
+      if (request.method === "POST" && url.pathname === "/api/render-page") return await renderPageRequest((await request.json()) as Options & { id: string }, env);
+      if (request.method === "POST" && url.pathname === "/__test-users") return await putTestUsers((await request.json()) as Parameters<typeof putTestUsers>[0], env);
+      if (request.method === "POST" && url.pathname === "/__repair") return Response.json(await repairMarks(env, (await request.json()) as { olderThanMs?: number; redo?: number }));
+      if (url.pathname === "/__path") return new Response(await pagePath(env, url.searchParams.get("id")!));
       if (url.pathname === "/__bench") return await bench(url.searchParams.get("what") ?? "", env);
       if (request.method === "POST" && url.pathname === "/__reset") return await resetTest((await request.json()) as { pages: string[]; redirects: string[] }, env);
-      if (request.method === "POST" && url.pathname === "/__rebuild") return await rebuild((await request.json()) as { render?: boolean }, env);
+      if (request.method === "POST" && url.pathname === "/__rebuild") return await rebuild((await request.json()) as { render?: boolean; reparse?: boolean }, env);
       if (request.method === "POST" && url.pathname === "/__check-live") return await checkLive((await request.json()) as { sample?: number }, env);
       if (request.method === "POST" && url.pathname === "/__user") return await putTestUser((await request.json()) as { username: string; cityId: string }, env);
       if (request.method === "POST" && url.pathname === "/api/signup-direct") return await signUp((await request.json()) as SignUp, env);
       if (request.method === "GET" && url.pathname === "/__status") return Response.json(await (await env.SIGNUP.get(url.searchParams.get("id")!)).status());
       if (request.method === "POST" && url.pathname === "/__fault") return await armFault((await request.json()) as { name: string; times: number; after?: number }, env);
       if (request.method === "POST" && url.pathname === "/__check") return await check((await request.json()) as { cityId: string; username: string; since: number }, env);
-      // The static site: pages and map files from R2 (the map page itself is public/index.html).
-      if (request.method === "GET" && (url.pathname.startsWith("/city/") || url.pathname.startsWith("/map/"))) {
-        const obj = await env.PAGES.get(url.pathname.slice(1));
-        if (obj) return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "application/octet-stream", "cache-control": "no-store" } });
-      }
+      if (request.method === "GET" || request.method === "HEAD") return await site(request, url, env);
     } catch (e) {
       return Response.json({ ok: false, error: String(e) }, { status: 500 });
     }
     return new Response("Not found", { status: 404 });
   },
+  // The repair of the sign-ups' marks (wrangler.toml [triggers]).
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(repairMarks(env));
+  },
 };
+
+// The site, as Next serves its prerendered pages: the HTML, or, for the
+// router's client-side navigation (header RSC: 1), the page's flight. The map
+// and the other pages a sign-up never changes are the build's own files
+// (ui/_pages); city pages and map files are in R2. The build's JS, CSS and
+// images (ui/_next) are served as assets before the Worker runs.
+const STATIC_PAGES: Record<string, string> = { "/": "index", "/feedback": "feedback", "/delete": "delete" };
+const VARY = "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch";
+async function site(request: Request, url: URL, env: Env): Promise<Response> {
+  const rsc = request.headers.get("rsc") === "1";
+  // Per-segment prefetches: a static page's, as Next built it (its .segments
+  // files, with the header that tells the router they're per-segment). A city
+  // page's segments aren't kept: its route tree (_tree) is served without that
+  // header, so the router prefetches the page's whole flight instead (one
+  // request, on a marker's hover as on live), and a click needs no request.
+  const segment = rsc ? request.headers.get("next-router-segment-prefetch") : null;
+  if (segment !== null) {
+    if (segment === "/_tree" && url.pathname.startsWith("/city/") && (await env.PAGES.head(url.pathname.slice(1))))
+      return new Response(routeTree(url.pathname), { headers: { "content-type": "text/x-component", "cache-control": "no-store", vary: VARY } });
+    const name = STATIC_PAGES[url.pathname.replace(/(.)\/$/, "$1")];
+    const res = name && /^(\/[\w!$()-]+)+$/.test(segment) ? await env.ASSETS.fetch(new URL(`/_pages/${name}.segments${segment}.segment.rsc`, url)) : null;
+    if (!res?.ok) return new Response(null, { status: 404, headers: { vary: VARY } });
+    return new Response(res.body, { headers: { "content-type": "text/x-component", "x-nextjs-postponed": "2", "cache-control": "no-store", vary: VARY } });
+  }
+  const page = (body: BodyInit | null, status = 200) =>
+    new Response(body, { status, headers: { "content-type": rsc ? "text/x-component" : "text/html; charset=utf-8", "cache-control": "no-store", vary: VARY } });
+  const asset = async (name: string) => (await env.ASSETS.fetch(new URL(`/_pages/${name}.${rsc ? "rsc" : "html"}`, url))).body;
+  const path = url.pathname.replace(/\/$/, "") || "/";
+  if (STATIC_PAGES[path]) return page(await asset(STATIC_PAGES[path]));
+  if (path.startsWith("/city/") || path.startsWith("/map/")) {
+    const obj = await env.PAGES.get(path.slice(1));
+    if (obj && path.startsWith("/map/")) return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "application/json", "cache-control": "no-store" } });
+    if (obj) {
+      if (!rsc) return page(obj.body);
+      const flight = flightOf(await obj.text());
+      if (flight !== null) return page(flight);
+    }
+  }
+  return page(await asset("_not-found"), 404);
+}
 
 // The request part of a sign-up: check the HN profile (so the user hears at
 // once if it doesn't match), then hand the rest to a Workflow instance.

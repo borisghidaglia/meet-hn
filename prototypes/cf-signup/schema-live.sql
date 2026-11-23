@@ -5,6 +5,7 @@ DROP TABLE IF EXISTS pages;
 DROP TABLE IF EXISTS redirects;
 DROP TABLE IF EXISTS suspects;
 DROP TABLE IF EXISTS dirty_pages;
+DROP TABLE IF EXISTS map_added;
 CREATE TABLE pages (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -51,6 +52,11 @@ CREATE TABLE users (
   updated_at INTEGER
 );
 CREATE INDEX users_city ON users (city_id, updated_at);
+-- The places created since the map's base file was built (map/counts.json "added").
+CREATE TABLE map_added (
+  id TEXT PRIMARY KEY,
+  seq INTEGER NOT NULL
+);
 CREATE TABLE dirty_pages (
   city_id TEXT PRIMARY KEY,
   marked_at INTEGER NOT NULL

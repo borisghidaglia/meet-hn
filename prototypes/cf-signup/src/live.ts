@@ -17,12 +17,16 @@
 //      in the batches above;
 //   5. ONE D1 transaction: redirect rows, the new page, suspects, the user
 //      (added or moved), both counts, zooms, and the marks for the files to redo;
-//   6. files: the joined page, the page left (on a move), the page's JSON,
+//   6. files: the joined page, the page left (on a move),
 //      map/counts.json (which also lists new pages: src/rows.ts);
 //   7. purge those URLs; add the redirect to the Bulk Redirects list; the
-//      Telegram messages (all fetches, mocked); clear the marks.
-// Pages near a new or emptied place whose zoom changed are marked but not
-// re-rendered in the request: a later repair does it.
+//      Telegram messages (all fetches, mocked).
+// Each file is stamped with the time of the marks it answers (R2 custom
+// metadata "marked"): a mark is done once its file's stamp has reached it.
+// The marks are cleared by the repair (repairMarks, every few minutes), not by
+// the sign-up, which saves it a D1 call; the repair also redoes the files
+// whose mark is still open: a failed write, pages near a new or emptied place
+// whose zoom changed, a page left for its own request that never came.
 // The resolver, URL and zoom code are the live modules themselves, imported
 // unchanged.
 
@@ -33,10 +37,9 @@ import { OSM_KEY, toPlace, type Place } from "../../../app/_lib/nominatim.ts";
 import { isContinent, isPagePlace } from "../../../app/_lib/placeLevel.ts";
 import { landsOn, redirectWrites, resolvePlace, type Directory } from "../../../app/_lib/resolvePlace.ts";
 
-import { decodeEntities, linkedCityId, parseSocials, parseTags, type Social } from "./about.ts";
+import { decodeEntities, linkedCityId } from "./about.ts";
 import { Ctx, type Options } from "./ctx.ts";
-import type { Nearby } from "./nearby.ts";
-import { renderTemplate, type MapCity, type PageUser } from "./render.ts";
+import { parseAbout, renderCityPage, type PageUser, type StoredSocial } from "./ui/page.ts";
 import { cityToRow, INSERT_PAGE, toMapBase, type BaseFile, type City, type CountsFile } from "./rows.ts";
 import type { Env } from "./worker.ts";
 
@@ -44,7 +47,6 @@ export type LiveSignUp = Options & { username: string; pickId: string };
 
 const PAGE_META = { contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=0, must-revalidate" };
 const JSON_META = { contentType: "application/json", cacheControl: "public, max-age=0, must-revalidate" };
-const NO_NEARBY: Nearby = { near: [], region: [], hackersNear: 0 }; // pages list no other place (ADR 0002 decision 11)
 const BASE = "map/base.json";
 const COUNTS = "map/counts.json";
 const MARK_COUNTS = "__counts__";
@@ -287,15 +289,18 @@ export async function signUpLive(o: LiveSignUp, env: Env): Promise<Response> {
 
   // 5. One transaction.
   const redirects = plan.redirect ? redirectWrites(plan.redirect.from, plan.redirect.to, dir.redirectMap) : [];
+  const renderIds = o.allLater ? [] : o.leftLater ? [plan.pageId] : pageIds; // the pages this request renders
   const marks = JSON.stringify([...pageIds, ...neighbours, ...(kind === "same" && !plan.create ? [] : [MARK_COUNTS])]);
-  const socials = parseSocials(about);
-  const tags = parseTags(about);
+  const { socials, tags } = parseAbout(hn.about); // as the page shows them (app/_db/User.client.ts)
+  const countsChange = kind !== "same" || plan.create;
   const statements: D1PreparedStatement[] = [
     ...redirects.map((w) =>
       env.DB.prepare("INSERT INTO redirects (id, to_id, reason, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET to_id = ?2, reason = ?3")
         .bind(w.from, w.to, plan.redirect!.reason, now),
     ),
-    ...(plan.create ? [env.DB.prepare(INSERT_PAGE).bind(...cityToRow(target))] : []),
+    ...(plan.create
+      ? [env.DB.prepare(INSERT_PAGE).bind(...cityToRow(target)), env.DB.prepare("INSERT INTO map_added (id, seq) VALUES (?1, ?2) ON CONFLICT(id) DO NOTHING").bind(target.id, now)]
+      : []),
     ...plan.suspects.map((s) =>
       env.DB.prepare("INSERT OR REPLACE INTO suspects (id, pick_id, page_id, reason, username, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
         .bind(`${o.pickId}|${s.pageId}`, o.pickId, s.pageId, s.reason, username, now),
@@ -310,14 +315,15 @@ export async function signUpLive(o: LiveSignUp, env: Env): Promise<Response> {
     env.DB.prepare(
       "INSERT INTO dirty_pages (city_id, marked_at) SELECT value, ?2 FROM json_each(?1) WHERE true ON CONFLICT(city_id) DO UPDATE SET marked_at = excluded.marked_at",
     ).bind(marks, now),
+    ...(countsChange ? countsQueries(env) : []),
     env.DB.prepare("SELECT id, hackers FROM pages WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(pageIds)),
-    env.DB.prepare("SELECT username, city_id, socials, tags FROM users WHERE city_id IN (SELECT value FROM json_each(?)) ORDER BY updated_at").bind(JSON.stringify(pageIds)),
+    env.DB.prepare("SELECT username, city_id, socials, tags FROM users WHERE city_id IN (SELECT value FROM json_each(?)) ORDER BY updated_at").bind(JSON.stringify(renderIds)),
   ];
   const results = await c.batch(statements);
   const counts = new Map((results.at(-2)!.results as { id: string; hackers: number }[]).map((r) => [r.id, r.hackers]));
   const usersByPage = new Map<string, PageUser[]>();
   for (const r of results.at(-1)!.results as { username: string; city_id: string; socials: string; tags: string }[]) {
-    const u: PageUser = { username: r.username, socials: JSON.parse(r.socials) as Social[], tags: JSON.parse(r.tags) as string[] };
+    const u: PageUser = { username: r.username, socials: JSON.parse(r.socials), tags: JSON.parse(r.tags) };
     (usersByPage.get(r.city_id) ?? usersByPage.set(r.city_id, []).get(r.city_id)!).push(u);
   }
 
@@ -329,33 +335,23 @@ export async function signUpLive(o: LiveSignUp, env: Env): Promise<Response> {
   const writes: Promise<unknown>[] = [];
   const purge: string[] = [];
   let countsBytes = 0;
-  if (kind !== "same" || plan.create) {
-    const file = (await (await c.get(COUNTS))!.json()) as CountsFile;
-    for (const p of pages) {
-      if (p.hackers > 0) file.counts[p.id] = p.hackers;
-      else delete file.counts[p.id];
-    }
-    if (plan.create) file.added.push(...toMapBase(target));
-    file.updatedAt = now;
-    const body = JSON.stringify(file);
+  if (countsChange) {
+    const body = countsBody(now, results.at(-4)!, results.at(-3)!);
     countsBytes = body.length;
-    writes.push(c.put(COUNTS, body, JSON_META));
+    writes.push(c.put(COUNTS, body, JSON_META, { marked: String(now) }));
     purge.push(`https://meet.hn/${COUNTS}`);
   }
   let htmlBytes = 0;
-  for (const p of pages) {
+  for (const p of pages.filter((p) => renderIds.includes(p.id))) {
     const html = renderPage(p, usersByPage.get(p.id) ?? []);
     htmlBytes += html.length;
     const path = cityPath(p);
-    writes.push(c.put(path.slice(1), html, PAGE_META));
+    writes.push(c.put(path.slice(1), html, PAGE_META, { marked: String(now) }));
     purge.push(`https://meet.hn${path}`);
   }
-  const city = pages[0];
-  writes.push(c.put(`city/${city.id}.json`, JSON.stringify({ id: city.id, hackers: city.hackers, users: usersByPage.get(city.id) ?? [] }), JSON_META));
-  purge.push(`https://meet.hn/city/${encodeURIComponent(city.id)}.json`);
   await Promise.all(writes);
 
-  // 7. Outside calls: purge, Bulk Redirects, Telegram. Then clear the marks (not the neighbours').
+  // 7. Outside calls: purge, Bulk Redirects, Telegram.
   await c.fetch(env.PURGE_API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files: purge }) });
   if (redirects.length)
     await c.fetch(env.LISTS_API, {
@@ -364,15 +360,100 @@ export async function signUpLive(o: LiveSignUp, env: Env): Promise<Response> {
     });
   await telegram(c, userMessage(username, target, socials, tags));
   if (plan.create && plan.suspects.length) await telegram(c, suspectsMessage(target, plan.suspects));
-  const cleared = JSON.stringify(JSON.parse(marks).filter((m: string) => !neighbours.includes(m)));
-  await c.batch([env.DB.prepare("DELETE FROM dirty_pages WHERE city_id IN (SELECT value FROM json_each(?1)) AND marked_at <= ?2").bind(cleared, now)]);
 
   return Response.json({
     ok: true, kind, resolution: plan.create ? "new" : plan.redirect ? "match" : o.pickId === plan.pageId ? "page" : "redirect",
     pages: pages.length, users: [...usersByPage.values()].reduce((s, u) => s + u.length, 0), redirectsWritten: redirects.length,
     suspects: plan.suspects.length, pagesRead: known.pages.size, redirectsRead: known.redirects.size,
-    zoomsChanged: newZooms.size, neighboursMarked: neighbours.length, htmlBytes, countsBytes, calls: c.summary(), d1Rows: c.rows,
+    zoomsChanged: newZooms.size, neighboursMarked: neighbours.length, leftLater: pageIds.filter((id) => !renderIds.includes(id)), htmlBytes, countsBytes, calls: c.summary(), d1Rows: c.rows,
   });
+}
+
+// The map's counts file from D1 (two statements, for a batch): every page
+// with members (as a full rebuild writes it, by id), and the places added
+// since the map's base file was built.
+function countsQueries(env: Env) {
+  return [
+    env.DB.prepare("SELECT json_group_object(id, hackers) AS counts FROM (SELECT id, hackers FROM pages WHERE hackers > 0 ORDER BY id)"),
+    env.DB.prepare("SELECT p.* FROM map_added a JOIN pages p ON p.id = a.id ORDER BY a.seq, a.id"),
+  ];
+}
+// As JSON.stringify({ updatedAt, counts, added }) writes it; the counts as SQLite wrote them.
+function countsBody(now: number, counts: D1Result, added: D1Result) {
+  const places = (added.results as PageRow[]).flatMap((r) => toMapBase(rowToCity(r)));
+  return `{"updatedAt":${now},"counts":${(counts.results[0] as { counts: string }).counts},"added":${JSON.stringify(places)}}`;
+}
+
+// POST /api/render-page {id}: one page rendered on its own, from D1 (the
+// pages a sign-up leaves to their own request), stamped with its open mark.
+export async function renderPageRequest(o: Options & { id: string }, env: Env): Promise<Response> {
+  const c = new Ctx(env, o);
+  const r = await renderOne(c, o.id);
+  if (!r) return Response.json({ ok: false }, { status: 404 });
+  return Response.json({ ok: true, ...r, calls: c.summary() });
+}
+async function renderOne(c: Ctx, id: string) {
+  const env = c.env;
+  // One batch: the mark is read with the data, so the stamp covers every change before it.
+  const [pg, us, mk] = await c.batch([
+    env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(id),
+    env.DB.prepare("SELECT username, socials, tags FROM users WHERE city_id = ? ORDER BY updated_at").bind(id),
+    env.DB.prepare("SELECT marked_at FROM dirty_pages WHERE city_id = ?").bind(id),
+  ]);
+  if (!pg.results.length) return null;
+  const p = rowToCity(pg.results[0] as PageRow);
+  const html = renderPage(p, (us.results as { username: string; socials: string; tags: string }[]).map((r) => ({ username: r.username, socials: JSON.parse(r.socials), tags: JSON.parse(r.tags) })));
+  const path = cityPath(p);
+  const marked = (mk.results[0] as { marked_at: number } | undefined)?.marked_at ?? 0;
+  await c.put(path.slice(1), html, PAGE_META, { marked: String(marked) });
+  await c.fetch(env.PURGE_API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files: [`https://meet.hn${path}`] }) });
+  return { htmlBytes: html.length, users: us.results.length, marked };
+}
+
+// Test only: a page's URL path.
+export async function pagePath(env: Env, id: string) {
+  const r = await env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(id).first<PageRow>();
+  return r ? cityPath(rowToCity(r)) : "";
+}
+
+// The repair (the Worker's scheduled run, every few minutes; POST /__repair
+// locally): marks older than REPAIR_AFTER_MS whose file's stamp has reached
+// them are cleared; the others' files are redone (at most `redo` per run, to
+// stay within the CPU limit; the rest wait for the next run).
+export const REPAIR_AFTER_MS = 30_000;
+export async function repairMarks(env: Env, o: { olderThanMs?: number; redo?: number } = {}) {
+  const c = new Ctx(env, {});
+  const now = Date.now();
+  const [marks] = await c.batch([
+    env.DB.prepare("SELECT d.city_id AS mark, d.marked_at, p.* FROM dirty_pages d LEFT JOIN pages p ON p.id = d.city_id WHERE d.marked_at < ? ORDER BY d.marked_at LIMIT 50")
+      .bind(now - (o.olderThanMs ?? REPAIR_AFTER_MS)),
+  ]);
+  const done: [string, number][] = [];
+  const open: { mark: string; marked_at: number }[] = [];
+  await Promise.all((marks.results as (PageRow & { mark: string; marked_at: number })[]).map(async (m) => {
+    const key = m.mark === MARK_COUNTS ? COUNTS : m.id ? cityPath(rowToCity(m)).slice(1) : null;
+    const head = key ? await env.PAGES.head(key) : null;
+    if (!key || Number(head?.customMetadata?.marked ?? -1) >= m.marked_at) done.push([m.mark, m.marked_at]); // no page any more: nothing to redo
+    else open.push(m);
+  }));
+  let redone = 0;
+  for (const m of open.slice(0, o.redo ?? 2)) {
+    if (m.mark === MARK_COUNTS) {
+      const [counts, added, mk] = await c.batch([...countsQueries(env), env.DB.prepare("SELECT marked_at FROM dirty_pages WHERE city_id = ?").bind(MARK_COUNTS)]);
+      const marked = (mk.results[0] as { marked_at: number } | undefined)?.marked_at ?? 0;
+      await c.put(COUNTS, countsBody(Date.now(), counts, added), JSON_META, { marked: String(marked) });
+      await c.fetch(env.PURGE_API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files: [`https://meet.hn/${COUNTS}`] }) });
+      done.push([MARK_COUNTS, marked]);
+    } else {
+      const r = await renderOne(c, m.mark);
+      if (r) done.push([m.mark, r.marked]);
+    }
+    redone++;
+  }
+  // Cleared only up to the stamp seen: a newer mark (a later sign-up) stays.
+  if (done.length)
+    await c.batch(done.map(([id, t]) => env.DB.prepare("DELETE FROM dirty_pages WHERE city_id = ?1 AND marked_at <= ?2").bind(id, t)));
+  return { marks: marks.results.length, cleared: done.length, redone, left: open.length - redone, calls: c.summary() };
 }
 
 // A page with members, or, emptied, a pointer to the map at the place (live
@@ -383,23 +464,19 @@ function renderPage(p: City, users: PageUser[]) {
     const to = `/?at=${g.lat},${g.lon}`;
     return `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${to}"><link rel="canonical" href="${to}">`;
   }
-  const mc: MapCity = {
-    id: p.id, name: p.name, country: p.country, countryCode: p.countryCode, hackers: p.hackers, lat: g.lat, lon: g.lon,
-    ...(p.communityLinks ? { communityLinks: p.communityLinks } : {}),
-  };
-  return renderTemplate(mc, users, NO_NEARBY, p.zoom);
+  return renderCityPage({ ...p, lat: g.lat, lon: g.lon }, users);
 }
 
 // app/_lib/telegram.ts, with the bot API behind a mock.
 const esc = (s: string) => s.replace(/[_*[\]()~`>#+\-=|{}.!\\]/g, "\\$&");
-const userMessage = (username: string, city: City, socials: Social[], tags: string[]) =>
+const userMessage = (username: string, city: City, socials: StoredSocial[] | null, tags: string[] | null) =>
   [
     `User: [${esc(username)}](https://news.ycombinator.com/user?id=${username})`,
     `City: [${esc(`${city.name}, ${city.country}`)}](https://meet.hn${cityPath(city).replace(/[)\\]/g, "\\$&")})`,
-    socials.length ? "Socials:" : undefined,
-    ...socials.map((s) => esc(`- ${s.url ?? s.value}`)),
-    tags.length ? "Interests:" : undefined,
-    tags.length ? tags.map(esc).join(", ") : undefined,
+    socials?.length ? "Socials:" : undefined,
+    ...(socials ?? []).map((s) => esc(`- ${s.url ?? s.value}`)),
+    tags?.length ? "Interests:" : undefined,
+    tags?.length ? tags.map(esc).join(", ") : undefined,
   ].filter((l): l is string => l !== undefined).join("\n");
 const suspectsMessage = (city: City, suspects: { pageId: string; reason: string }[]) =>
   [`New page ${esc(city.name)}: possible duplicates`, ...suspects.map((s) => esc(`- ${s.pageId}: ${s.reason}`))].join("\n");
@@ -419,18 +496,30 @@ async function allZooms(env: Env) {
   return results.map((s) => ({ ...s, want: placeZoom(s, withMembers) }));
 }
 
-// Recounts, recomputes every zoom, writes the three map files and, with
-// `render`, every page with members. After a seed, and between measured runs.
-export async function rebuild(r: { render?: boolean }, env: Env) {
+// Recounts, recomputes every zoom, writes the map files and, with `render`,
+// every page with members; with `reparse`, first parses every user's socials
+// and interests again from their profile (after a seed). After a seed, and
+// between measured runs.
+export async function rebuild(r: { render?: boolean; reparse?: boolean }, env: Env) {
+  if (r.reparse) {
+    const { results: all } = await env.DB.prepare("SELECT username, about FROM users").all<{ username: string; about: string }>();
+    const updates = all.map((u) => {
+      const { socials, tags } = parseAbout(u.about);
+      return env.DB.prepare("UPDATE users SET socials = ?2, tags = ?3 WHERE username = ?1").bind(u.username, JSON.stringify(socials), JSON.stringify(tags));
+    });
+    for (let i = 0; i < updates.length; i += 100) await env.DB.batch(updates.slice(i, i + 100));
+  }
   await env.DB.prepare("UPDATE pages SET hackers = (SELECT count(*) FROM users WHERE city_id = pages.id)").run();
   const zs = await allZooms(env);
   const stale = zs.filter((z) => z.want !== z.zoom);
   for (let i = 0; i < stale.length; i += 100)
     await env.DB.batch(stale.slice(i, i + 100).map((z) => env.DB.prepare("UPDATE pages SET zoom = ? WHERE id = ?").bind(z.want, z.id)));
-  const { results } = await env.DB.prepare("SELECT * FROM pages").all<PageRow>();
+  // In the map's own order (app/_actions/getCities: by id), so markers stack as on live.
+  const { results } = await env.DB.prepare("SELECT * FROM pages ORDER BY id").all<PageRow>();
   const pages = results.map(rowToCity);
   const now = Date.now();
   await env.PAGES.put(BASE, JSON.stringify({ updatedAt: now, places: pages.flatMap(toMapBase) } satisfies BaseFile), { httpMetadata: JSON_META });
+  await env.DB.prepare("DELETE FROM map_added").run(); // all in the base file now
   await env.PAGES.put(COUNTS, JSON.stringify({ updatedAt: now, counts: Object.fromEntries(pages.filter((p) => p.hackers > 0).map((p) => [p.id, p.hackers])), added: [] } satisfies CountsFile), { httpMetadata: JSON_META });
   let rendered = 0;
   if (r.render) {
@@ -458,11 +547,26 @@ export async function resetTest(r: { pages: string[]; redirects: string[] }, env
   return rebuild({}, env);
 }
 
+// Test only (scripts/test-escape.ts): add users with the given profiles to a
+// page, or remove them, recount it and render it to R2.
+export async function putTestUsers(r: { cityId: string; add?: { username: string; about: string; updatedAt: number }[]; remove?: string[] }, env: Env) {
+  await env.DB.batch([
+    ...(r.add ?? []).map((u) => {
+      const { socials, tags } = parseAbout(u.about);
+      return env.DB.prepare("INSERT OR REPLACE INTO users (username, city_id, about, socials, tags, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)")
+        .bind(u.username, r.cityId, u.about, JSON.stringify(socials), JSON.stringify(tags), u.updatedAt);
+    }),
+    env.DB.prepare("DELETE FROM users WHERE username IN (SELECT value FROM json_each(?))").bind(JSON.stringify(r.remove ?? [])),
+    env.DB.prepare("UPDATE pages SET hackers = (SELECT count(*) FROM users WHERE city_id = pages.id) WHERE id = ?").bind(r.cityId),
+  ]);
+  return renderPageRequest({ id: r.cityId }, env);
+}
+
 // Test only: put a user on a page (the "move" cases start from there).
 export async function putTestUser(u: { username: string; cityId: string }, env: Env) {
   const now = Date.now();
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO users (username, city_id, about, socials, tags, created_at, updated_at) VALUES (?1, ?2, '', '[]', '[]', ?3, ?3) ON CONFLICT(username) DO UPDATE SET city_id = ?2")
+    env.DB.prepare("INSERT INTO users (username, city_id, about, socials, tags, created_at, updated_at) VALUES (?1, ?2, '', 'null', 'null', ?3, ?3) ON CONFLICT(username) DO UPDATE SET city_id = ?2")
       .bind(u.username, u.cityId, now),
     env.DB.prepare("UPDATE pages SET hackers = hackers + 1 WHERE id = ?").bind(u.cityId),
   ]);
@@ -550,6 +654,35 @@ export async function bench(what: string, env: Env): Promise<Response> {
       zooms(w.results as Spot[], [{ spot: { id: "R1", lat: 48.9, lon: 2.4, hackers: 0, zoom: null }, delta: 1 }]);
       break;
     }
+    // D1's own cost: per call, per statement, per row returned.
+    case "d1-1":
+      await c.batch([env.DB.prepare("SELECT 1")]);
+      break;
+    case "d1-1x5":
+      await c.batch([1, 2, 3, 4, 5].map(() => env.DB.prepare("SELECT 1")));
+      break;
+    case "d1-2calls":
+      await c.batch([env.DB.prepare("SELECT 1")]);
+      await c.batch([env.DB.prepare("SELECT 1")]);
+      break;
+    case "d1-60pages":
+      await c.batch([env.DB.prepare("SELECT * FROM pages LIMIT 60")]);
+      break;
+    case "d1-60ids":
+      await c.batch([env.DB.prepare("SELECT id FROM pages LIMIT 60")]);
+      break;
+    case "d1-600ids":
+      await c.batch([env.DB.prepare("SELECT id FROM pages LIMIT 600")]);
+      break;
+    case "d1-56users":
+      await c.batch([env.DB.prepare("SELECT username, socials, tags FROM users WHERE city_id = 'R62422'")]);
+      break;
+    case "r2-get-counts":
+      await (await c.get(COUNTS))!.json();
+      break;
+    case "fetch-1":
+      await (await c.fetch(`${env.HN_API}/v0/user/nobody.json`)).text();
+      break;
     case "render-56": {
       const [pg, us] = await c.batch([
         env.DB.prepare("SELECT * FROM pages WHERE id = 'R62422'"),

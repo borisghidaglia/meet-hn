@@ -4,6 +4,8 @@ import type { Env } from "./worker.ts";
 export type Options = {
   render?: "template" | "react";
   reparse?: boolean; // parse every shown user's about again (as the Next page does) instead of reading stored socials
+  leftLater?: boolean; // the page a move leaves is rendered by a request of its own (POST /api/render-page), as live re-renders each page apart
+  allLater?: boolean; // every page the sign-up changes is rendered by a request of its own (POST /api/render-page), the one joined too
   dryWrites?: boolean; // measurement only: encode each file as a put would, but skip the local R2 simulator
   failAfterWrites?: number; // test only: the R2 write after this many fails
   repairAfterMs?: number; // marks older than this are repaired by the next sign-up (default 30 s)
@@ -29,13 +31,13 @@ export class Ctx {
     return r;
   }
   private issued: Promise<unknown>[] = [];
-  put(key: string, body: string, httpMetadata: R2HTTPMetadata): Promise<unknown> {
+  put(key: string, body: string, httpMetadata: R2HTTPMetadata, customMetadata?: Record<string, string>): Promise<unknown> {
     this.calls.r2++;
     // The simulated failure lands once the earlier writes are done, so the
     // files really are half written (a bare reject would cancel them).
     if (this.o.failAfterWrites !== undefined && this.writes++ >= this.o.failAfterWrites)
       return Promise.allSettled(this.issued).then(() => Promise.reject(new Error(`simulated R2 failure on ${key}`)));
-    const p = this.o.dryWrites ? Promise.resolve(new TextEncoder().encode(body)) : this.env.PAGES.put(key, body, { httpMetadata });
+    const p = this.o.dryWrites ? Promise.resolve(new TextEncoder().encode(body)) : this.env.PAGES.put(key, body, { httpMetadata, customMetadata });
     this.issued.push(p);
     return p;
   }

@@ -62,6 +62,12 @@ const CASES: Case[] = [
 const VARIANTS = [
   { label: "indexed lookups + split map, own work", dryWrites: true },
   { label: "indexed lookups + split map, + local R2 writes", dryWrites: false },
+  // The page a move leaves is rendered by a second request (POST /api/render-page), measured apart.
+  { label: "page left rendered by its own request, own work", dryWrites: true, leftLater: true },
+  // Both pages rendered by requests of their own, after the sign-up.
+  { label: "every page rendered by its own request, own work", dryWrites: true, allLater: true },
+  // CHECK=1 only: real writes, nothing rendered by the sign-up nor its own requests: the repair does it all.
+  { label: "every page left to the repair, R2 writes", dryWrites: false, allLater: true, noFollowUp: true },
 ] as const;
 
 // --- inspector ---
@@ -113,18 +119,55 @@ async function signUp(c: Case, v: (typeof VARIANTS)[number]) {
   const about = `meet.hn/city/${link}<p>Socials:<p>- github.com/${username}<p>- x.com/${username}<p>- ${username}.at.hn<p>- linkedin.com/in/${username}<p>Interests:<p>Programming, Open Source, Hiking<p>---`;
   await post("/__hn", { username, about });
   await cdp("Profiler.start");
-  const res = await fetch(`${WORKER}/api/signup-live`, { method: "POST", body: JSON.stringify({ username, pickId, dryWrites: v.dryWrites }) });
+  const leftLater = "leftLater" in v && v.leftLater;
+  const allLater = "allLater" in v && v.allLater;
+  const res = await fetch(`${WORKER}/api/signup-live`, { method: "POST", body: JSON.stringify({ username, pickId, dryWrites: v.dryWrites, leftLater, allLater }) });
   const body = (await res.json()) as any;
   const { profile } = await cdp("Profiler.stop");
   if (!body.ok) throw new Error(`${c.label}: ${JSON.stringify(body)}`);
+  // The render requests that follow (one per page not rendered by the sign-up): the costliest one.
+  let second: ReturnType<typeof split> | null = null;
+  for (const id of "noFollowUp" in v ? [] : (body.leftLater ?? [])) {
+    await cdp("Profiler.start");
+    const r2 = (await (await fetch(`${WORKER}/api/render-page`, { method: "POST", body: JSON.stringify({ id, dryWrites: v.dryWrites }) })).json()) as any;
+    const { profile: p2 } = await cdp("Profiler.stop");
+    if (!r2.ok) throw new Error(`render-page ${JSON.stringify(r2)}`);
+    const s = split(p2);
+    if (!second || s.total > second.total) second = s;
+  }
+  if (process.env.PROFILES) fs.writeFileSync(`${process.env.PROFILES}/${CASES.indexOf(c)}-${VARIANTS.indexOf(v)}-${i}.cpuprofile`, JSON.stringify(profile));
+  // CHECK=1: with real writes, the map files must agree with D1 (counts, places on the map).
+  if (process.env.CHECK && !v.dryWrites) {
+    const k = (await (await fetch(`${WORKER}/__check-live`, { method: "POST", body: JSON.stringify({ sample: 0 }) })).json()) as any;
+    const counts = (await (await fetch(`${WORKER}/map/counts.json`)).json()) as any;
+    console.error(`check ${c.label.slice(0, 12)}: countsWrong ${k.countsWrong.length}, notOnMap ${k.notOnMap.length}, added ${counts.added.map((a: any) => a.id).join(",") || "-"}`);
+    if (k.countsWrong.length || k.notOnMap.length) throw new Error(`map files disagree with D1: ${JSON.stringify(k)}`);
+    // The repair: every mark either answered by its file's stamp or redone, then none left.
+    const r1 = (await (await fetch(`${WORKER}/__repair`, { method: "POST", body: JSON.stringify({ olderThanMs: -1000, redo: 20 }) })).json()) as any;
+    const r2 = (await (await fetch(`${WORKER}/__repair`, { method: "POST", body: JSON.stringify({ olderThanMs: -1000, redo: 20 }) })).json()) as any;
+    console.error(`  repair: marks ${r1.marks}, cleared ${r1.cleared}, redone ${r1.redone}, left ${r1.left}; again: marks ${r2.marks}`);
+    if (r1.left || r2.marks) throw new Error(`repair left marks: ${JSON.stringify({ r1, r2 })}`);
+    // Each page the sign-up left: as the repair wrote it = as a render from D1 now writes it.
+    for (const id of body.leftLater as string[]) {
+      const path = (await (await fetch(`${WORKER}/__path?id=${id}`)).text());
+      const a = await (await fetch(`${WORKER}${path}`)).text();
+      const rr = (await (await fetch(`${WORKER}/api/render-page`, { method: "POST", body: JSON.stringify({ id }) })).json()) as any;
+      const b = await (await fetch(`${WORKER}${path}`)).text();
+      if (!rr.ok || a !== b || !a) throw new Error(`page ${id} after the repair differs from a fresh render`);
+    }
+    console.error(`  pages the repair rendered match a fresh render: ${body.leftLater.length}`);
+  }
   // Back to the seeded state (not profiled): the new page, the redirect, the test users.
   await fetch(`${WORKER}/__reset`, { method: "POST", body: JSON.stringify({ pages: [`R${77700000 + i}`], redirects: [`R${99900000 + i}`] }) });
-  return { ...split(profile), body };
+  return { ...split(profile), body, second };
 }
 
 const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+const p90 = (a: number[]) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * 0.9))];
 const rows: any[] = [];
-for (const v of VARIANTS)
+// VARIANTS=0,2 runs only those (by index).
+const ONLY = process.env.VARIANTS?.split(",").map(Number);
+for (const v of VARIANTS.filter((_, i) => !ONLY || ONLY.includes(i)))
   for (const c of CASES) {
     const runs = [];
     for (let k = 0; k < RUNS; k++) runs.push(await signUp(c, v));
@@ -135,11 +178,13 @@ for (const v of VARIANTS)
       resolution: last.resolution, kind: last.kind, pages: last.pages, users: last.users,
       firstRunMs: +runs[0].total.toFixed(2),
       warmMedianMs: +median(warm.map((r) => r.total)).toFixed(2),
+      warmP90Ms: +p90(warm.map((r) => r.total)).toFixed(2),
       warmMaxMs: +Math.max(...warm.map((r) => r.total)).toFixed(2),
       ownJsMs: +median(warm.map((r) => r.own)).toFixed(2), runtimeMs: +median(warm.map((r) => r.runtime)).toFixed(2), gcMs: +median(warm.map((r) => r.gc)).toFixed(2),
       calls: last.calls, d1Rows: last.d1Rows, redirectsWritten: last.redirectsWritten, suspects: last.suspects,
       htmlKB: +(last.htmlBytes / 1024).toFixed(1), countsKB: +(last.countsBytes / 1024).toFixed(1), pagesRead: last.pagesRead, zoomsChanged: last.zoomsChanged,
       topSelfMs: runs.at(-1)!.top,
+      ...(warm[0].second ? { secondRequestMedianMs: +median(warm.map((r) => r.second!.total)).toFixed(2), secondRequestP90Ms: +p90(warm.map((r) => r.second!.total)).toFixed(2), secondRequestMaxMs: +Math.max(...warm.map((r) => r.second!.total)).toFixed(2) } : {}),
     };
     rows.push(row);
     console.log(JSON.stringify(row));
