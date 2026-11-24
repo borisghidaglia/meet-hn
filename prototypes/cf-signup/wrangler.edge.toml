@@ -1,0 +1,15 @@
+# The hybrid's static site, LOCAL ONLY: `wrangler dev --local -c wrangler.edge.toml`.
+# No account, never deployed. Stands in for an R2 bucket behind Cloudflare's
+# rules (src/edge.ts); the files are written by hybrid/deploy.ts and the
+# sign-up (hybrid/app/_hybrid/store.ts).
+name = "meet-hn-hybrid-edge"
+main = "src/edge.ts"
+compatibility_date = "2026-10-01"
+workers_dev = false
+
+[vars]
+SHIM_TOKEN = "local-dev-only"
+
+[[r2_buckets]]
+binding = "PAGES"
+bucket_name = "meet-hn-hybrid-proto"

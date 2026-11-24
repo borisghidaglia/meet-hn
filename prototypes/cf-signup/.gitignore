@@ -5,3 +5,5 @@ node_modules/
 /.ui-app/
 /ui/
 /src/ui/generated/
+# The hybrid build (hybrid/build.sh)
+/.hybrid-app/
