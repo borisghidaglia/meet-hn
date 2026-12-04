@@ -10,10 +10,12 @@
 //     pages, and the two the router reads (a per-segment prefetch answer is
 //     marked x-nextjs-postponed: 2, a navigation carries its stale time), as
 //     Next sends them.
-// And, dev only, /__s3/<key>: R2's S3 API as the sign-up uses it (GET, HEAD,
-// PUT with If-Match / If-None-Match: *, DELETE), on the binding.
+// And /__s3/<key>: R2's S3 API as the sign-up uses it (GET, HEAD, PUT with
+// If-Match / If-None-Match: *, DELETE), on the binding. Dev, and the test's
+// writer (wrangler.writer.toml, WRITER_ONLY: nothing but /__s3; the site
+// itself is the bucket on its domain, behind the real rules).
 
-type Env = { PAGES: R2Bucket; SHIM_TOKEN: string };
+type Env = { PAGES: R2Bucket; SHIM_TOKEN: string; WRITER_ONLY?: string };
 
 const STATIC: Record<string, string> = { "/": "index", "/feedback": "feedback", "/delete": "delete" };
 const VARY = "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch";
@@ -37,6 +39,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/__s3/")) return s3(request, env, decodeURIComponent(url.pathname.slice(6)));
+    if (env.WRITER_ONLY === "1") return new Response("Not found", { status: 404 });
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     const key = keyFor(url.pathname, request.headers);
     const obj = await env.PAGES.get(key);
@@ -58,7 +61,8 @@ export default {
 };
 
 async function s3(request: Request, env: Env, key: string): Promise<Response> {
-  if (request.headers.get("authorization") !== `Bearer ${env.SHIM_TOKEN}`) return new Response("Unauthorized", { status: 401 });
+  if (!env.SHIM_TOKEN || (env.WRITER_ONLY === "1" && env.SHIM_TOKEN.length < 32) || request.headers.get("authorization") !== `Bearer ${env.SHIM_TOKEN}`)
+    return new Response("Unauthorized", { status: 401 });
   const ifMatch = request.headers.get("if-match");
   switch (request.method) {
     case "GET":

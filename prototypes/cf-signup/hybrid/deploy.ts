@@ -11,6 +11,8 @@
 // older copy; a redo of the pages changed since the build started closes that
 // (not built here).
 //   DYNAMODB_ENDPOINT=http://localhost:<port> DYNAMODB_TABLE=<name>-local EDGE=http://localhost:8796 node --experimental-strip-types hybrid/deploy.ts
+// The test (hybrid/TEST.md): TARGET=test, the test table copy with the test
+// user's key, EDGE the test's writer Worker; robots.txt disallows all.
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -23,9 +25,15 @@ const EDGE = process.env.EDGE ?? "http://localhost:8796";
 const TOKEN = process.env.SHIM_TOKEN ?? "local-dev-only";
 const SEGMENTS = ["/_tree", "/_full", "/_index", "/!KG5vdC1yb290KQ/city/$d$id/$oc$name/__PAGE__"]; // as redo.ts
 const { DYNAMODB_ENDPOINT = "", DYNAMODB_TABLE = "" } = process.env;
-if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(DYNAMODB_ENDPOINT) || !DYNAMODB_TABLE.endsWith("-local") || /prod|analysis/i.test(DYNAMODB_TABLE))
-  throw new Error("set DYNAMODB_ENDPOINT to a local DynamoDB and DYNAMODB_TABLE to a local copy");
-if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(EDGE)) throw new Error("EDGE must be the local edge Worker");
+const TEST = process.env.TARGET === "test";
+if (TEST) {
+  if (DYNAMODB_TABLE !== "CityUserTable-hybrid-test" || DYNAMODB_ENDPOINT || !process.env.AWS_ACCESS_KEY_ID) throw new Error("TARGET=test: the test table copy only, with the test user's key");
+  if (EDGE !== "https://meethn-test-writer.<subdomain>.workers.dev" || TOKEN.length < 32) throw new Error("TARGET=test: EDGE must be the test's writer, with its token");
+} else {
+  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(DYNAMODB_ENDPOINT) || !DYNAMODB_TABLE.endsWith("-local") || /prod|analysis/i.test(DYNAMODB_TABLE))
+    throw new Error("set DYNAMODB_ENDPOINT to a local DynamoDB and DYNAMODB_TABLE to a local copy");
+  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(EDGE)) throw new Error("EDGE must be the local edge Worker");
+}
 
 const TYPES: Record<string, string> = {
   ".js": "application/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png",
@@ -47,6 +55,12 @@ for (const f of fs.readdirSync(SERVER)) {
   if (!f.endsWith(".body")) continue; // the metadata routes: favicon, robots, sitemap, places.json
   const meta = JSON.parse(fs.readFileSync(`${SERVER}/${f.slice(0, -5)}.meta`, "utf8"));
   uploads.push({ key: f.slice(0, -5), file: `${SERVER}/${f}`, type: meta.headers?.["content-type"] ?? typeOf(f.slice(0, -5)), cache: "public, max-age=3600" });
+}
+if (TEST) {
+  const i = uploads.findIndex((u) => u.key === "robots.txt");
+  const robots: Up = { key: "robots.txt", body: "User-agent: *\nDisallow: /\n", type: "text/plain", cache: "public, max-age=3600" };
+  if (i >= 0) uploads[i] = robots;
+  else uploads.push(robots);
 }
 const assets = uploads.length;
 
@@ -75,7 +89,7 @@ for (const id of fs.readdirSync(`${SERVER}/city`)) {
 const require = createRequire(path.resolve("../../package.json"));
 const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
 const { DynamoDBDocumentClient, QueryCommand } = require("@aws-sdk/lib-dynamodb");
-const db = DynamoDBDocumentClient.from(new DynamoDBClient({ region: "us-east-1", endpoint: DYNAMODB_ENDPOINT, credentials: { accessKeyId: "local", secretAccessKey: "local" } }));
+const db = DynamoDBDocumentClient.from(new DynamoDBClient(TEST ? { region: "us-east-1" } : { region: "us-east-1", endpoint: DYNAMODB_ENDPOINT, credentials: { accessKeyId: "local", secretAccessKey: "local" } }));
 const cities: any[] = [];
 let start: unknown;
 do {
@@ -103,9 +117,19 @@ const put = async (u: Up) => {
   });
   if (!r.ok) throw new Error(`PUT ${u.key}: ${r.status}`);
 };
+const putRetry = async (u: Up) => {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await put(u);
+    } catch (e) {
+      if (tries >= 4) throw e;
+      await new Promise((r) => setTimeout(r, 500 * tries));
+    }
+  }
+};
 const run = async (list: Up[]) => {
   let i = 0;
-  await Promise.all(Array.from({ length: 24 }, async () => { while (i < list.length) await put(list[i++]!); }));
+  await Promise.all(Array.from({ length: 24 }, async () => { while (i < list.length) await putRetry(list[i++]!); }));
 };
 await run(uploads.slice(0, assets));
 await run(uploads.slice(assets));

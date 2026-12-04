@@ -1,0 +1,16 @@
+# The hybrid TEST's writer (hybrid/TEST.md): the sign-up function's way to
+# write the test bucket, with R2's own conditional puts (src/edge.ts /__s3,
+# nothing else). Its token is a secret: `wrangler secret put SHIM_TOKEN`.
+# The site itself is the bucket on meethn-test.0m.studio, behind the rules.
+name = "meethn-test-writer"
+main = "src/edge.ts"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+WRITER_ONLY = "1"
+
+[[r2_buckets]]
+binding = "PAGES"
+bucket_name = "meethn-test"

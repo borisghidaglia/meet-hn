@@ -94,9 +94,20 @@ async function self(urlPath: string, headers: Record<string, string>) {
   return get(search);
 }
 
-const pageUrl = (urlPath: string) => `https://meet.hn${urlPath}`;
-const purge = async (body: { prefixes?: string[]; files?: string[] }) => {
-  const r = await fetch(process.env.PURGE_API!, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+// The site's host (meet.hn; the test: meethn-test.0m.studio). A page is
+// purged by the URL visitors ask for, not the key it is rewritten to
+// [checked on the test zone, 2026-11-25: only the first refreshes it].
+const site = () => process.env.SITE_HOST ?? "meet.hn";
+const pageUrls = (urlPath: string) => [`https://${site()}${urlPath}`];
+const purge = async (body: { files: string[] }) => {
+  if (!process.env.PURGE_API) return; // local: no cache in front
+  if (!body.files.every((f) => f.startsWith(`https://${site()}/`))) throw new Error("purge: not this site's URL");
+  const r = await fetch(process.env.PURGE_API, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(process.env.PURGE_TOKEN ? { authorization: `Bearer ${process.env.PURGE_TOKEN}` } : {}) },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
   if (!r.ok) throw new Error(`purge: ${r.status}`);
 };
 
@@ -127,7 +138,7 @@ export async function redoPage(m: Extract<Mark, { kind: "page" }>): Promise<Page
       // wins it and this redo starts again); the rest go after it.
       if (!(await store.put(files[0]!.key, refresh, HTML, etags[0]!))) continue;
       await Promise.all(files.slice(1).map((f, i) => (etags[i + 1] ? store.del(f.key) : undefined)));
-      await purge({ files: [pageUrl(urlPath)] });
+      await purge({ files: pageUrls(urlPath) });
       return { tries, files: files.length, ms: performance.now() - t0, emptied: true };
     }
     if (!html.ok) throw new Error(`render ${urlPath}: ${html.status}`);
@@ -155,7 +166,7 @@ export async function redoPage(m: Extract<Mark, { kind: "page" }>): Promise<Page
     // 5. Purge the page's URL. Only its HTML is purged: Cloudflare's Free plan
     //    allows 5 prefix purges a minute, and the navigation files can't be
     //    named as URLs; they keep a one-minute edge TTL instead (DESIGN.md).
-    await purge({ files: [pageUrl(urlPath)] });
+    await purge({ files: pageUrls(urlPath) });
     return { tries, files: files.length, ms: performance.now() - t0, ...(drift ? { drift: true as const } : {}) };
   }
   throw new Error(`page ${m.id}: not settled`);
@@ -178,7 +189,7 @@ export async function redoCounts(read: () => Promise<Parameters<typeof patchCoun
     const pages = await read();
     const next = patchCounts(cur ? (JSON.parse(cur.text) as CountsFile) : { updatedAt: 0, counts: {}, added: [] }, (id) => baseIds!.has(id), pages);
     if (await store.put(COUNTS, JSON.stringify(next), { contentType: "application/json", cacheControl: "public, max-age=0, must-revalidate" }, cur?.etag ?? null)) {
-      await purge({ files: [`https://meet.hn/${COUNTS}`] });
+      await purge({ files: [`https://${site()}/${COUNTS}`] });
       return { tries, ms: performance.now() - t0 };
     }
     // Another sign-up wrote it first (R2 also takes one write a second per
@@ -190,9 +201,22 @@ export async function redoCounts(read: () => Promise<Parameters<typeof patchCoun
 
 // --- the rest ---
 
+// A page id that merged into another: one hop to the page it is now. Live,
+// a Bulk Redirect (LISTS_API); without one (the test), a file at the old
+// URL's key that points there.
 async function redoRedirect(from: string, to: string) {
   const target = await getCityFromDb(to);
   if (!target) return;
+  if (!process.env.LISTS_API) {
+    const key = `city/${from}.html`;
+    const href = cityPath(target).replace(/"/g, "&quot;");
+    const body = `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${href}"><link rel="canonical" href="${href}">`;
+    for (let tries = 1; tries <= 5; tries++) {
+      if (await store.put(key, body, HTML, await store.head(key))) return purge({ files: pageUrls(`/city/${encodeURIComponent(from)}`) });
+      await sleep(300 * tries);
+    }
+    throw new Error(`redirect ${from}: not settled`);
+  }
   const r = await fetch(process.env.LISTS_API!, {
     method: "POST", headers: { "content-type": "application/json" }, cache: "no-store",
     body: JSON.stringify([{ redirect: { source_url: `meet.hn/city/${encodeURIComponent(from)}`, target_url: `https://meet.hn${cityPath(target)}`, status_code: 301 } }]),
