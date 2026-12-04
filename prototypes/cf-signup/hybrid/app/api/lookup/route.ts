@@ -6,21 +6,17 @@
 // No HN check here (nothing is written), so the rate-limit rule on /api/*
 // covers these too: "pick" can call Nominatim (hybrid/DESIGN.md).
 
-import { after } from "next/server";
-
 import { resolvePick } from "@/app/_actions/resolvePick";
 import { getCity } from "@/app/_db/City";
 import { getUser } from "@/app/_db/User";
 import { readJson, reply } from "@/app/_hybrid/http";
 import { isOsmBusy } from "@/app/_hybrid/osm";
-import { maybeRedoStale } from "@/app/_hybrid/redo";
 
 export const dynamic = "force-dynamic";
 
 const short = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length <= 200;
 
 export async function POST(req: Request) {
-  after(maybeRedoStale);
   const q = await readJson<{ kind?: string; username?: unknown; cityId?: unknown; pickId?: unknown }>(req);
   if (q?.kind === "user" && short(q.username)) return reply((await getUser(q.username)) ?? null);
   if (q?.kind === "city" && short(q.cityId)) return reply((await getCity(q.cityId)) ?? null);

@@ -16,8 +16,8 @@ import { createRequire } from "node:module";
 // Next's own escaping of the flight inside a <script> (app-render/use-flight-response.js).
 const { htmlEscapeJsonString } = createRequire(import.meta.url)("../../../node_modules/next/dist/shared/lib/htmlescape.js") as { htmlEscapeJsonString: (s: string) => string };
 
-const WORKER = "http://127.0.0.1:8787";
-const SERVER = ".ui-app/.next/server/app";
+const WORKER = process.env.WORKER ?? "http://127.0.0.1:8787"; // the hybrid: its edge Worker (8796)
+const SERVER = process.env.SERVER ?? ".ui-app/.next/server/app"; // the hybrid: .hybrid-app/.next/server/app
 const OUT = process.env.OUT ?? ".seed/check-ui.txt";
 const LIMIT = Number(process.argv[2] ?? Infinity);
 

@@ -9,7 +9,20 @@ workers_dev = false
 
 [vars]
 SHIM_TOKEN = "local-dev-only"
+# The local next start (hybrid/signup-e2e.mjs); the secret is local-only too.
+ALERTS_URL = "http://localhost:3094/api/alerts"
+ALERTS_SECRET = "local-dev-only-alerts-secret-0123456789"
 
 [[r2_buckets]]
 binding = "PAGES"
 bucket_name = "meet-hn-hybrid-proto"
+
+# The alert window's one-off alarm (src/edge.ts AlertAlarm).
+[[durable_objects.bindings]]
+name = "ALARM"
+class_name = "AlertAlarm"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AlertAlarm"]
+# No send_email locally: /__email keeps the message on R2 under _alerts/.

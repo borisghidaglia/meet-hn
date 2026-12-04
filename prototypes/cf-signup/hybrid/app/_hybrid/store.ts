@@ -29,10 +29,10 @@ export async function get(key: string): Promise<{ text: string; etag: string } |
   return { text: await r.text(), etag: r.headers.get("etag")! };
 }
 
-// false: the file changed since `etag` was read (null: since it was missing),
-// or R2 refused a second write to the key within a second (429): either way
-// the caller redoes it from fresh data.
-export async function put(key: string, body: string, meta: FileMeta, etag: string | null): Promise<boolean> {
+// The new ETag; false when the file changed since `etag` was read (null: since
+// it was missing), or R2 refused a second write to the key within a second
+// (429): either way the caller redoes it from fresh data.
+export async function put(key: string, body: string, meta: FileMeta, etag: string | null): Promise<string | false> {
   const r = await fetch(url(key), {
     method: "PUT",
     headers: { ...auth(), "content-type": meta.contentType, "x-cache-control": meta.cacheControl, ...(etag ? { "if-match": etag } : { "if-none-match": "*" }) },
@@ -41,7 +41,7 @@ export async function put(key: string, body: string, meta: FileMeta, etag: strin
   });
   if (r.status === 412 || r.status === 429) return false;
   if (!r.ok) throw new Error(`R2 PUT ${key}: ${r.status}`);
-  return true;
+  return r.headers.get("etag") || "written"; // never falsy: false is the refusal
 }
 
 // Unconditional: R2's DeleteObject documents no If-Match. A caller writes a

@@ -1,8 +1,8 @@
-// The form's four server actions (app/_actions/addUser.tsx, getUser.ts,
-// getCity.ts, resolvePick.ts), as calls to the sign-up API: the pages are
-// static files on Cloudflare, so there is no server to post an action to.
-// Same signatures and results; a sign-up lands with a full page load (the
-// landing page is a file on R2, written by the sign-up itself).
+// The forms' server actions (app/_actions/addUser.tsx, deleteUser.tsx,
+// getUser.ts, getCity.ts, resolvePick.ts), as calls to the sign-up API: the
+// pages are static files on Cloudflare, so there is no server to post an
+// action to. Same signatures and results; a sign-up lands with a full page
+// load (the landing page is a file on R2, written by the sign-up itself).
 import type { City, DbUser, FormCity } from "@/app/_db/schema";
 
 const API = process.env.NEXT_PUBLIC_SIGNUP_API ?? "";
@@ -24,13 +24,14 @@ class CallError extends Error {
 }
 
 type FormState = { success: boolean; message: string } | undefined;
+const TOO_MANY = "Too many tries from this connection: wait a few seconds, then try again.";
 
 export const addUser = async (formCity: FormCity | undefined, _prev: unknown, formData: FormData): Promise<FormState> => {
   let r: { success: boolean; message?: string; landing?: string };
   try {
     r = await call("/api/sign-up", { username: formData.get("username"), formCity });
   } catch (e) {
-    if (e instanceof CallError && e.status === 429) return { success: false, message: "Too many tries from this connection: wait a minute, then try again." };
+    if (e instanceof CallError && e.status === 429) return { success: false, message: TOO_MANY };
     return { success: false, message: "meet.hn couldn't be reached. Check your connection, then try again." };
   }
   if (r.success && r.landing) {
@@ -38,6 +39,16 @@ export const addUser = async (formCity: FormCity | undefined, _prev: unknown, fo
     return new Promise(() => {}); // the form stays pending until the page loads, as live's redirect
   }
   return { success: false, message: r.message ?? "Something went wrong: please try again." };
+};
+
+// Delete: as live, `wait` disables the button a minute (the HN API lags an edit).
+export const deleteUser = async (_prev: unknown, formData: FormData): Promise<{ success: boolean; message: string; wait?: boolean }> => {
+  try {
+    return await call("/api/delete", { username: formData.get("username") });
+  } catch (e) {
+    if (e instanceof CallError && e.status === 429) return { success: false, message: TOO_MANY };
+    return { success: false, message: "meet.hn couldn't be reached. Check your connection, then try again." };
+  }
 };
 
 // The form's prefill lookups: a failed one just means no prefill.

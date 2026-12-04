@@ -10,63 +10,61 @@ checked on Cloudflare or Vercel before it is relied on.
 
 | Part | Where | What it does |
 |---|---|---|
-| Static site | R2 bucket on a custom domain, behind Cloudflare's cache and rules | Every page, the map's two files and the build's JS and CSS. No Worker in the read path. |
-| Sign-up API | Vercel Function: the live app built with `hybrid/app` added (`hybrid/build.sh`) | `POST /api/sign-up`, `POST /api/lookup` (the form's checks), `GET /api/redo` (daily cron) |
-| Table | DynamoDB, the same table and schema as today | Users and pages as today, plus two item kinds: `MARK` (work a sign-up still owes) and `LIMIT` (per-profile limits) |
+| Static site | R2 bucket on a custom domain, behind Cloudflare's cache and rules | Every page (a city page is 3 files), each city's data file, the map's two files, the build's JS and CSS. No Worker in the read path. |
+| API | Vercel Function: the live app built with `hybrid/app` added (`hybrid/build.sh`) | `POST /api/sign-up`, `/api/delete`, `/api/lookup` (the form's checks), `/api/alerts` (the alert window's end), `/api/admin` (a city rebuilt on demand). Nothing else: `proxy.ts` answers 404 to every other path. No cron. |
+| Writer | Cloudflare Worker (`src/edge.ts`, `wrangler.writer.toml`) | R2 with conditional writes for the function (`/__s3`), the alert window's alarm (a Durable Object), the admin's alert email (`send_email`). |
+| Table | DynamoDB, the same table and schema as today, plus one index | New item kinds: `MARK` (a note: work a change still owes), `LIMIT` (per profile), `ALERT` (alerts waiting, and the window's state). New index `entityType-markedAt-index` (keys only, sparse: notes only). |
 
 The browser loads pages from R2 only. The form posts to the API as a
 `text/plain` body, a "simple" CORS request, so there is no preflight and one
 invocation per call [checked]. On success the browser goes to the landing page,
 which is already on R2.
 
-## One sign-up (`hybrid/app/api/sign-up/route.ts`)
+## Patch in place
 
-1. The same checks as the live `addUser`: the HN profile and its meet.hn link, the plan and the link check.
-2. Nothing to do if nothing changed (same page, same profile text): no write, no render.
-3. The profile's limits (`limits.ts`).
+Each city has a **data file** on R2, `members/<cityId>.json`: its members
+ready for the page (socials and interests parsed once), in the live page's
+order (last change last). A change patches the file and re-renders the city's
+page from it, with no table read that grows with the city
+(`app/_hybrid/pages.ts`, `publish.ts`).
+
+**One sign-up, move, edit or leave** (`api/sign-up/route.ts`, `api/delete/route.ts`):
+
+1. The same checks as the live `addUser` / `deleteUser`, with the same messages.
+2. A resubmit that changes nothing writes nothing (its city is published if it still owes something).
+3. The profile's limit (`limits.ts`): 10 s between changes, 10 a day; leaves count too.
 4. The plan's own writes, as today (redirect rows, a new page, suspects).
-5. **One transaction:** the user row, both pages' counts, the limit item, and one `MARK` per thing the sign-up owes:
-   - each changed page, with the member that must or must not be on it;
-   - the counts file;
-   - neighbour pages whose map zoom changes when a place gains its first member or loses its last;
-   - each Bulk Redirect;
-   - the Telegram message;
-   - a suspects alert.
-6. **Each mark redone, then deleted** (`redo.ts`; `redoMarks` runs them in parallel). For a page:
-   1. read the ETags of its six R2 files;
-   2. render it on this function: a self-fetch with Next's on-demand revalidation header (see "Next notes");
-   3. check that the member is on it (or gone) in the HTML, the navigation data and the page segment, and retry otherwise;
-   4. write each file with `If-Match` (or `If-None-Match: *` for a new file), and start again on a 412 or a 429 (R2 takes one write a second per key);
-   5. purge the page's URL (its HTML), then delete the mark.
+5. **One all-or-nothing write:** the user row, both counts (never below 0: a leave from a city already at 0 is let through, logged and alerted, and the city's next publish sets the count from its rows), the limit, and a **note** for each thing the change owes: each changed city with the person (`page#<city>#<user>`, one per city and person), the neighbours whose map zoom changes (`page#<city>#`, at most 60), each redirect, the Telegram message, the suspects alert.
+6. **Its own cities published** (target and origin, before the reply), then, after the reply, the neighbours and the one-off notes.
+7. The reply: where to land, or "You're signed up, but your page couldn't be updated right now…" if the landing city couldn't be published (its note waits for the sweep; the admin is alerted). After a second pending, the form says "Almost there, updating your city page…" (`components/SlowNote.tsx`).
 
-   A page left with no members gets a small redirect to the map. That HTML is
-   written first, on its ETag (it is the lock); the other five files are then
-   deleted without a condition, since R2 documents no conditional delete.
+**A publish** (`publishCity`), up to 8 tries with jittered backoff:
 
-   The counts file: read it with its ETag, read the pages' rows, patch them in, write it with `If-Match`. On a 412, wait 200–1000 ms at random and retry (up to 10 times).
-7. The reply says where to land.
+1. The city row (strong read), then the ETags of the page's 3 files, then the data file, then the city's notes (strong query), then each noted person's row (strong read). The request's own change is taken as saved, without a read, on its first try if under 8 s have passed (the profile limit allows no newer change for 10 s).
+2. Each noted person set from their row as it is now: listed if their row is on this city, absent otherwise. Setting, never adding: a repeat is harmless.
+3. **Integrity:** the members listed must equal the city's count. If not, the city, notes and file are read again; if anything moved, start again; if not, alert `mismatch` and rebuild. A missing file, or one older than 30 days, is rebuilt too. A rebuild reads the city index, then reads strongly every row the index and the file disagree on. If the rows then differ from the count, the count is set to the rows (on condition it is still the value read) and `countFixed` is alerted.
+4. The data file, written on condition it is still the version read (`If-Match`; `If-None-Match: *` when new).
+5. The page's 3 files (`.html`, `.rsc`, `.segments/_tree.segment.rsc`), each `If-Match` the ETag read in step 1. A city left empty gets a redirect to the map: that HTML first (the lock), then the other two deleted, then the HTML re-read; if it changed meanwhile, start again. The map zoom comes from the map files, not the table.
+6. The counts file patched (if a person changed or the count was fixed): read, then the city rows (strong), then `If-Match`, up to 10 tries.
+7. Purge the page URL, then delete the notes applied (each on its `markedAt`, so a newer note is kept).
 
-Only the first 8 neighbour pages (at most 30 are marked) are redone inside
-the sign-up; the rest wait for the stale pass, since only their zoom is behind.
+Any refused write (412, or R2's 429 on a second write within a second) starts the publish again from fresh reads, so the last write is always from the newest data.
 
-A mark left open (a crash, a failed purge, a 412 storm) is taken:
-- by the next API call once it is a minute old (at most 3 per call, once a minute per instance);
-- by the same profile's next submit at once, even when nothing changed, so a retry lands on a page that holds the sign-up;
-- by the daily cron after 5 minutes.
+**The sweep** (`sweep.ts`): after any sign-up or leave replies (at most every 30 s per instance), one query on the notes index for notes older than 120 s (twice the function's 60 s maximum). Normally none (about half a read unit). Each found note (at most 25) is claimed for 70 s by a conditional write, which also confirms, strongly, that it is still there. Cities with people are published first, then zoom-only ones; each recovery is alerted (`recovered`). A note claimed more than 5 times is set aside (`stuck` alert). On a quiet site a note waits for the next change.
 
-Marks are taken oldest first. A claim lasts 60 s, so two calls never redo the
-same mark at once. Each claim counts an attempt. After 5 failed attempts a
-mark is set aside, with one Telegram alert, so it can't hold up the rest; the
-cron reports how many are set aside. Each step is idempotent: a page is
-rendered from the table as it is now, and the counts are set, never added to.
+## Alerts (`alerts.ts`, `alertText.ts`)
+
+Every problem is saved as an `ALERT` event and the admin is emailed, batched: the first problem at once; any that follow within 15 minutes of an email wait, and go out together in one summary when the window ends. One `ALERT #state` item holds when the last email went out; whoever claims the window (a conditional write) sends. The window's end is a one-off alarm in the writer's Durable Object, which calls `/api/alerts`. The summary groups problems by city (the first 20 in full), lists what fixed itself, and says how many notes still wait. The email goes through the writer (`send_email`, to the verified address in its `ALERT_TO` secret); Telegram if that fails.
+
+Kinds: `failed` (a publish gave up in its request), `recovered`, `mismatch`, `countFixed`, `floor`, `stuck`.
 
 ## Bill protections (Fable's list, 2026-11-24)
 
 | Protection | State |
 |---|---|
 | Stay on Vercel Hobby (going over pauses a feature, no bill) | Config. Nothing to build. |
-| Vercel's one free rate-limit rule, on `/api/*` (sign-up, lookups, cron) | Config, to set in the Vercel firewall: per IP, for example 20 requests a minute. |
-| Vercel serves nothing but `/api` | Built: `hybrid/proxy.ts` returns a no-index 404 unless the render secret header is present. |
+| Vercel's one free rate-limit rule, on `/api/*` | Config, to set in the Vercel firewall: per IP, for example 20 requests a minute. |
+| Vercel serves nothing but `/api` | Built: `hybrid/proxy.ts` returns a no-index 404 for every other path. |
 | HN check before any write | Built (as live). |
 | Skip unchanged resubmits | Built. Measured at 43 ms with no write. |
 | 10 s between real changes, at most 10 a day per profile | Built: `limits.ts`. The limit item is written in the same transaction, conditioned on the value read, so two parallel submits can't both pass. |
@@ -99,7 +97,7 @@ That makes 6 rules with filters that exclude each other.
 
 **Response headers** (3 rules):
 - `vary` on pages;
-- `x-nextjs-postponed: 2` on segment answers;
+- `x-nextjs-postponed: 2` on segment answers, **except a city page's `_tree`**: that answer is complete, so the router asks for no other segment (a city page has only 3 files);
 - `x-nextjs-stale-time: 300` on navigation answers.
 
 Next's router reads the last two [checked in `segment-cache/cache.js`].
@@ -115,33 +113,28 @@ Next's router reads the last two [checked in `segment-cache/cache.js`].
 
 **Purge:** by URL, the page and `map/counts.json`. Single-URL purges allow 800 a second; prefix purges are limited to 5 a minute on Free [Fable, checked in Cloudflare's purge limits].
 
-## Next notes (16.4.6, checked in its code)
+## Deploy (`hybrid/deploy.ts`)
 
-- `revalidateTag` in a Route Handler is applied only after the response. A
-  self-fetch in the same request would get the old page. The self-fetch
-  therefore sends `x-prerender-revalidate: <previewModeId>`: that renders the
-  page fresh, skips `unstable_cache` and stores the result (`x-nextjs-cache:
-  REVALIDATED`). The navigation and segment fetches that follow are served from
-  that new entry [checked: they list the new member].
-- A navigation request without the right `?_rsc=` gets a 307 to it. The hash
-  depends only on the router headers, so the self-fetch learns it once per
-  variant.
-- A page has six files: `.html`, `.rsc` and four segments (`deploy.ts`
-  asserts the build's list matches `redo.ts`).
+Steps, each runnable alone (`deploy.ts assets,map,data,pages`):
 
-## Deploy (`hybrid/deploy.ts`, local)
+1. **assets:** the build's JS, CSS and public files (old ones kept, for open tabs and cached pages), the fixed pages (map, feedback, delete, not found), and this build's city-page template `_hybrid/template-<build>.json`, which the function renders with.
+2. **map:** `base.json`, then `counts.json` on condition it is still the version read.
+3. **data:** a data file for each city with members that has none (the first deploy: all), from the city index, `If-None-Match: *`.
+4. **pages:** every city page rendered from its data file with this build's template, each file `If-Match` the version read before the data; a refusal redoes that city from the newer data. A city with members but no data file stops the deploy (never a stub over a real page).
 
-1. Upload the build's JS, CSS and public files, keeping the old ones (open tabs and cached pages still use them).
-2. Upload every page as the build prerendered it, so every page points at the new scripts.
-3. Write the map files from the table.
+The function is deployed between steps 1 and 4. A sign-up during a deploy is never overwritten: its publish and the deploy both write on condition. An old warm instance may still render with the previous template for a while; its scripts are kept, so the page still works.
 
-**Not built:** a sign-up during a deploy can be overwritten by the build's
-older copy. The fix is to redo every page changed since the build started.
+Locally: 907 data files in 3 s, 1008 pages (907 rendered, 101 stubs) in 10 s.
 
-On Vercel, the render secret and `PRERENDER_BYPASS` (the previewModeId) must be
-set as environment variables. This is untested on Vercel.
+## Tests
 
-## Measured locally (2026-11-24, desktop, no real network)
+- `hybrid/test/*.test.ts` (vitest, from the repo root): the data file's rules and the alert text. 19 tests.
+- `scripts/check-ui.ts` (`WORKER=… SERVER=.hybrid-app/.next/server/app`): every rendered page against Next's own prerender. 901 of 907 identical; the other 6 differ only in where Next puts `<meta name="next-size-adjust">`, which Next itself varies between its prerenders.
+- `hybrid/scenarios-e2e.mjs` (local stack): join, the limit and an edit, a move into an empty city and a leave out of it (stub again), the zoom neighbour, 5 joins to one city at once, a missing data file, count drift, the floor, a crash left to the sweep, alert batching through the Durable Object alarm, the admin rebuild, no notes left. 12 scenarios.
+- `hybrid/ui-e2e.mjs`: "Almost there" after a second, the fallback message, a leave from `/delete`.
+- By hand: R2 down during a sign-up: the fallback in 51 ms, the note kept, `failed` alerted; R2 back, the sweep published the city and alerted `recovered`.
+
+## Measured locally (2026-11-24, the earlier redo design; desktop, no real network)
 
 All on the final build unless marked "earlier".
 
@@ -166,7 +159,7 @@ All on the final build unless marked "earlier".
   - a resubmit with an open mark redid it (288 ms), and the next resubmit did nothing (6 ms).
 - **The cron:** answers 401 without its secret, and 72 ms with it.
 
-## Fable's review of the result (2026-11-24)
+## Fable's review of the result (2026-11-24, the earlier redo design)
 
 Fixed:
 - R2's 429 is retried;
@@ -186,21 +179,9 @@ Not fixed:
 
 ## Open risks
 
-- **[unconfirmed] Cloudflare:**
-  - whether a rewrite can put a request header's value into the path (the segment rule needs it; otherwise 4 fixed rules per page kind, which goes over the Free plan's 10);
-  - whether the cache key uses the rewritten URL, and whether a purge of the page URL reaches it;
-  - R2's S3 API honouring `If-Match` on PUT (documented, per Fable);
-  - Bulk Redirects limits and duplicate items;
-  - how R2 maps percent-encoded names to keys.
-- **Old links** (`/city/<id>`, wrong names, merged ids): today Next redirects them. On R2 they are 404s unless each gets a Bulk Redirect or a redirect file.
-- **[unconfirmed] on Vercel:** the on-demand render key (it changes with every build, and the manifest file may not be bundled into the function) and the render secret. Tested only with `next start`. This is the first thing to test on a preview, and the whole render path depends on it.
-- **The table's read cap:**
-  - each render bypasses `unstable_cache` and reads the whole city list, about 45–60 read units [judgement: ~367 KB];
-  - the live table is capped at 15 reads a second (`db.md`, and the memory note), so a render can be throttled and leave its mark for later;
-  - raising that cap is an AWS change for Boris, and costs cents. The other fix is a render that doesn't read every place (store the zoom on the page row).
-- **Not built:**
-  - delete (Fable: it belongs in scope);
-  - the deploy race;
-  - serving the form's lookups from R2.
-- **A failed inline redo** leaves the landing page stale until the profile's next submit, the next API call or the cron.
-- **Local only:** DynamoDB Local has no capacity limits or index lag, `next start` has no Vercel cache, and the numbers have no real network.
+- **[unconfirmed] Cloudflare:** whether a rewrite can put a request header's value into the path (the segment rule); the cache key after a rewrite and the purge reaching it; R2's S3 API honouring `If-Match` / `If-None-Match` on PUT (the function uses the writer Worker's binding meanwhile, which does); how R2 maps percent-encoded names to keys.
+- **Old links** (`/city/<id>`, wrong names, merged ids): a Bulk Redirect each, or a redirect file.
+- **`map/counts.json` is one hot key:** R2 takes one write a second per key; many cities changing at once retry it (up to 10 times, ~22 s). Fine at today's rate; a burst of hundreds of sign-ups a second would need it split.
+- **Data files are public on R2** unless a rule blocks `/members/*`: the same data as the pages.
+- **The Next build still prerenders every city page** (as live); the deploy re-renders them from the data files.
+- **Local only:** DynamoDB Local has no capacity limits or index lag, and the numbers have no real network.

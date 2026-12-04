@@ -38,14 +38,29 @@ APP=.hybrid-app
 rm -rf $APP && mkdir $APP
 git -C ../.. archive "$COMMIT" | tar -x -C $APP
 rm -f $APP/.env*
-cp next/MapComponent.tsx next/MapFromFiles.tsx $APP/components/
+cp next/MapComponent.tsx next/MapFromFiles.tsx hybrid/components/SlowNote.tsx $APP/components/
 cp -R hybrid/app/. $APP/app/
 cp hybrid/proxy.ts hybrid/vercel.json $APP/
+# This build's id: its pages' template on R2 is _hybrid/template-<id>.json
+# (app/_hybrid/render.ts), so a function only ever renders with its own.
+BUILD_ID="$(git -C ../.. rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M%S)"
+printf '// Written by hybrid/build.sh: this build'"'"'s id (its template on R2).\nexport const BUILD = "%s";\n' "$BUILD_ID" > $APP/app/_hybrid/build.generated.ts
+echo "$BUILD_ID" > $APP/HYBRID_BUILD_ID
 
-# The form's server actions → app/_hybrid/client.ts.
-for f in components/SignUpForm.tsx components/MoveHere.tsx components/PlaceSignUp.tsx; do
-  sed -i '' -E 's#"@/app/_actions/(addUser|getCity|getUser|resolvePick)"#"@/app/_hybrid/client"#' $APP/$f
+# The forms' server actions → app/_hybrid/client.ts.
+for f in components/SignUpForm.tsx components/MoveHere.tsx components/PlaceSignUp.tsx components/DeleteForm.tsx; do
+  sed -i '' -E 's#"@/app/_actions/(addUser|deleteUser|getCity|getUser|resolvePick)"#"@/app/_hybrid/client"#' $APP/$f
   ! grep -q '@/app/_actions/' $APP/$f || { echo "$f still imports a server action" >&2; exit 1; }
+done
+# "Almost there…" once a sign-up has been pending a second (components/SlowNote.tsx).
+sed -i '' 's#^      {formState \&\& Object.keys(formState).length > 0 \&\& (#      <SlowNote />\
+&#' $APP/components/SignUpForm.tsx
+sed -i '' 's#^        {state \&\& Object.keys(state).length > 0 \&\& (#        <SlowNote />\
+&#' $APP/components/MoveHere.tsx
+for f in SignUpForm MoveHere; do
+  sed -i '' 's#^import { SubmitButton } from "@/components/SubmitButton";#&\
+import { SlowNote } from "@/components/SlowNote";#' $APP/components/$f.tsx
+  [ "$(grep -c 'SlowNote' $APP/components/$f.tsx)" = 2 ] || { echo "$f: the slow note wasn't patched in" >&2; exit 1; }
 done
 # Outside APIs, overridable (unset: the real ones).
 sed -i '' 's#`https://hacker-news.firebaseio.com/v0/user/#`${process.env.HN_API ?? "https://hacker-news.firebaseio.com"}/v0/user/#' $APP/app/_actions/common/hn.ts
@@ -79,14 +94,20 @@ grep -q 'refusing DYNAMODB_TABLE' $APP/app/_db/Client.ts && grep -q 'TELEGRAM_OF
   || { echo "the table guard or the Telegram switch wasn't patched in" >&2; exit 1; }
 
 cp -cR ../../node_modules $APP/node_modules # APFS clone: no copy
+# The city-page renderer, bundled with this build's components (hybrid/bundle-renderer.mjs).
+node hybrid/bundle-renderer.mjs $APP $APP/app/_hybrid/render.generated.js
 if [[ "${TARGET:-local}" == test ]]; then
   # Vercel's build output (.vercel/output), deployed with `vercel deploy --prebuilt`.
   # The link, its settings and its plain env; the hidden values (pulled as
   # placeholders) and the pull's OIDC token are dropped: the build reads the
   # table with the test key from this shell, the functions get theirs on Vercel.
   cp -R "$VERCEL_LINK/.vercel" $APP/
-  sed -i '' -E '/^(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|CRON_SECRET|R2_SHIM_TOKEN|RENDER_SECRET|PURGE_TOKEN|VERCEL_OIDC_TOKEN)=/d' $APP/.vercel/.env.production.local
+  sed -i '' -E '/^(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|R2_SHIM_TOKEN|PURGE_TOKEN|ALERTS_SECRET|ADMIN_SECRET|VERCEL_OIDC_TOKEN)=/d' $APP/.vercel/.env.production.local
   (cd $APP && "${VERCEL:-vercel}" build --prod --yes)
 else
   (cd $APP && npx next build)
 fi
+# The template its city pages are rendered with (scripts/ui-assets.ts, from
+# one of this build's prerendered city pages): hybrid/deploy.ts puts it on R2.
+UI_APP=$APP TEMPLATE_OUT=$APP/hybrid-template.json node --experimental-strip-types --no-warnings scripts/ui-assets.ts
+echo "build $BUILD_ID"
