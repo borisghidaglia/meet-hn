@@ -6,10 +6,11 @@
 //      overlap, so a publish may take the request's own change as saved;
 //   3. ONE all-or-nothing write: the user row deleted, the city's count -1
 //      (left out if it is already 0: then logged, alerted, and the city's
-//      publish sets the count from its rows), the limit, the city's note and
+//      publish sets the count from its rows), the limit, the city's note, a
+//      note for each page whose map zoom changes if the city empties, and
 //      the Telegram note;
-//   4. the city published (app/_hybrid/publish.ts); after the reply, the
-//      Telegram message and the sweep.
+//   4. the city published (app/_hybrid/publish.ts); after the reply, those
+//      neighbours, the Telegram message and the sweep.
 
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { decode } from "he";
@@ -23,8 +24,9 @@ import { alert } from "@/app/_hybrid/alerts";
 import { readJson, reply } from "@/app/_hybrid/http";
 import { limitMessage, limitWrite, readLimit } from "@/app/_hybrid/limits";
 import { noteItem } from "@/app/_hybrid/notes";
-import { publishCities, reportFailed } from "@/app/_hybrid/publish";
+import { mapListNow, publishCities, reportFailed } from "@/app/_hybrid/publish";
 import { finishOneOffs, maybeSweep } from "@/app/_hybrid/sweep";
+import { zoomNeighbours } from "@/app/_hybrid/zoom";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // sweep.ts STALE_MS assumes it
@@ -55,19 +57,29 @@ export async function POST(req: Request) {
   if (limited) return answer(false, limited, {}, 429);
 
   // 3. One all-or-nothing write; on a lost race, read again.
-  let removed: { cityId: string; floor: boolean } | null = null;
+  const map = await mapListNow().catch((e) => (console.error("map files", e), null)); // for the zoom neighbours
+  let removed: { cityId: string; floor: boolean; neighbours: string[] } | null = null;
   for (let attempt = 0; attempt < 4 && !removed; attempt++) {
     const user = await getUserFromDb(username);
     if (!user) return answer(false, `${username} isn't registered on meet.hn`);
     const page = await getCityFromDb(user.cityId);
     const items = removalWrites(TABLE(), user, page);
     items.push(limitWrite(username, limit, now));
-    const notes = [noteItem({ kind: "page", id: user.cityId, username }, now, 0, username), noteItem({ kind: "notifyDelete", username }, now, 1, username)];
+    const leaves = page && (page.hackers ?? 0) === 1 ? page : undefined;
+    const neighbours = map && leaves ? zoomNeighbours(map, undefined, leaves, [user.cityId]) : [];
+    const notes = [
+      noteItem({ kind: "page", id: user.cityId, username }, now, 0, username),
+      ...neighbours.map((id, i) => noteItem({ kind: "page", id, after: [user.cityId] }, now, 2 + i, username)),
+      noteItem({ kind: "notifyDelete", username }, now, 1, username),
+    ];
     for (const n of notes) items.push({ Put: { TableName: TABLE(), Item: n } });
     try {
       await docClient.send(new TransactWriteCommand({ TransactItems: items }));
-      removed = { cityId: user.cityId, floor: !!page && (page.hackers ?? 0) <= 0 };
-      after(() => finishOneOffs([notes[1]!]));
+      removed = { cityId: user.cityId, floor: !!page && (page.hackers ?? 0) <= 0, neighbours };
+      after(async () => {
+        if (neighbours.length) await publishCities(neighbours); // after the city below: they read the counts it writes
+        await finishOneOffs([notes.at(-1)!]);
+      });
     } catch (e) {
       if ((e as { name?: string })?.name !== "TransactionCanceledException") throw e;
       const reasons = (e as { CancellationReasons?: { Code?: string }[] }).CancellationReasons ?? [];
@@ -86,5 +98,5 @@ export async function POST(req: Request) {
     await reportFailed([p!], username);
     return answer(true, `${username} has been deleted. Their city page couldn't be updated right now; it will be shortly. If not, email hi@meet.hn.`, { published: false });
   }
-  return answer(true, `${username} has been deleted successfully ✅`, { published: [p] });
+  return answer(true, `${username} has been deleted successfully ✅`, { published: [p], neighbours: removed.neighbours.length });
 }

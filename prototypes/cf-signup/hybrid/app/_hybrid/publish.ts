@@ -34,7 +34,7 @@ import type { City, DbUser } from "@/app/_db/schema";
 
 import { alert } from "./alerts";
 import { BASE, COUNTS, CountsFile, MapBase, patchCounts } from "./mapFiles";
-import { cityNotes, deleteNote, OpenNote, sameNotes } from "./notes";
+import { cityNotes, deleteNote, OpenNote, owesPeople, sameNotes } from "./notes";
 import * as P from "./pages";
 import { getRenderer, lib } from "./render";
 import * as store from "./store";
@@ -47,7 +47,7 @@ const MAX_TRIES = 8;
 export type Own = { username: string; row: P.Row | null; now: number };
 export type Published = {
   cityId: string; ok: boolean; tries?: number; ms: number; page?: string; error?: string;
-  idle?: true; gone?: true; emptied?: true; rebuilt?: true; countFixed?: true; applied?: number;
+  idle?: true; gone?: true; emptied?: true; rebuilt?: true; countFixed?: true; applied?: number; waiting?: number;
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -73,13 +73,16 @@ export async function purge(files: string[]) {
 
 // --- the map files ---
 
-let base: { places: MapBase[]; ids: Set<string> } | null = null; // changes with a deploy only (a new instance)
+// Changes with a deploy only; checked again (one HEAD) at most once a minute,
+// so an instance that read it before a deploy rewrote it catches up.
+let base: { places: MapBase[]; ids: Set<string>; etag: string; checkedAt: number } | null = null;
 async function readBase() {
-  if (base) return base;
+  if (base && Date.now() - base.checkedAt < 60_000) return base;
+  if (base && (await store.head(BASE)) === base.etag) return ((base.checkedAt = Date.now()), base);
   const f = await store.get(BASE);
   if (!f) throw new Error(`no ${BASE}`);
   const places = (JSON.parse(f.text) as { places: MapBase[] }).places;
-  return (base = { places, ids: new Set(places.map((p) => p.id)) });
+  return (base = { places, ids: new Set(places.map((p) => p.id)), etag: f.etag, checkedAt: Date.now() });
 }
 const readCounts = async (): Promise<{ file: CountsFile; etag: string | null }> => {
   const f = await store.get(COUNTS);
@@ -182,8 +185,14 @@ export async function publishCity(cityId: string, own?: Own, opts: PublishOption
     const notes: OpenNote[] = await cityNotes(cityId);
     const cur = file ? (JSON.parse(file.text) as P.MembersFile) : null;
 
-    // 2. The people with notes, each as their row is now.
+    // 2. The people with notes, each as their row is now. A zoom note is
+    //    applied only once the cities whose change it follows have published
+    //    their counts (the zoom is read from them); until then it stays.
     const people = [...new Set(notes.flatMap((n) => (n.mark.kind === "page" && n.mark.username ? [n.mark.username] : [])))];
+    const zoomNotes = notes.filter((n) => n.mark.kind === "page" && !n.mark.username);
+    const sources = [...new Set(zoomNotes.flatMap((n) => (n.mark.kind === "page" ? (n.mark.after ?? []) : [])))].filter((id) => id !== cityId);
+    const waitingOn = new Set((await Promise.all(sources.map(async (id) => ((await owesPeople(id)) ? id : null)))).filter((id): id is string => id !== null));
+    const applied = notes.filter((n) => n.mark.kind !== "page" || n.mark.username || !(n.mark.after ?? []).some((id) => waitingOn.has(id)));
     const ownNote = own && notes.find((n) => n.mark.kind === "page" && n.mark.username === own.username);
     const reuse = !!own && tries === 1 && ownNote?.markedAt === own.now && Date.now() - own.now < REUSE_MS;
     const confirmed = new Map<string, P.Row | null>(await Promise.all(people.map(async (u) =>
@@ -214,11 +223,14 @@ export async function publishCity(cityId: string, own?: Own, opts: PublishOption
 
     // 4a. The data file, when it changed.
     const changed = !cur || rebuild || !P.sameMembers(cur.members, members);
+    let dataEtag = file?.etag ?? null;
     if (changed) {
-      const next: P.MembersFile = { v: 1, cityId, builtAt: rebuild || !cur ? Date.now() : cur.builtAt, members };
-      if (!(await store.put(P.membersKey(cityId), JSON.stringify(next), P.JSON_FILE, file?.etag ?? null))) continue;
-    } else if (!notes.length && !countFixed && !opts.force && eHtml) {
-      return { cityId, ok: true, tries, ms: ms(), page: urlPath, idle: true }; // nothing owed
+      const next: P.MembersFile = { v: 1, cityId, builtAt: rebuild || !cur ? Date.now() : cur.builtAt, rev: crypto.randomUUID(), members };
+      const written = await store.put(P.membersKey(cityId), JSON.stringify(next), P.JSON_FILE, file?.etag ?? null);
+      if (!written) continue;
+      dataEtag = written;
+    } else if (!applied.length && !countFixed && !opts.force && eHtml) {
+      return { cityId, ok: true, tries, ms: ms(), page: urlPath, idle: true, ...(notes.length ? { waiting: notes.length } : {}) }; // nothing owed yet
     }
 
     // 4b. The page's files.
@@ -247,14 +259,18 @@ export async function publishCity(cityId: string, own?: Own, opts: PublishOption
       ]);
       if (ok.includes(false)) continue;
     }
+    // A newer publish of this city may have written its files between our
+    // reads and our writes, with content equal to what we read (so our
+    // If-Match passed). If the data file is no longer ours, start again from it.
+    if (dataEtag !== "written" && (await store.head(P.membersKey(cityId))) !== dataEtag) continue;
 
     // 4c. The map's counts (a member joined or left, or the count was set),
     //     the purge, and the notes applied.
     if (people.length || countFixed || rebuild) await patchCountsFor([cityId]);
     await purge([siteUrl(urlPath)]);
-    await Promise.all(notes.map(deleteNote));
+    await Promise.all(applied.map(deleteNote));
     return {
-      cityId, ok: true, tries, ms: ms(), page: urlPath, applied: notes.length,
+      cityId, ok: true, tries, ms: ms(), page: urlPath, applied: applied.length, ...(applied.length < notes.length ? { waiting: notes.length - applied.length } : {}),
       ...(emptied ? { emptied: true as const } : {}), ...(rebuiltOnce ? { rebuilt: true as const } : {}), ...(countFixed ? { countFixed: true as const } : {}),
     };
   }

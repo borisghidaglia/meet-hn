@@ -82,14 +82,16 @@ export async function flushOrWait(now = Date.now()): Promise<{ sent: number } | 
     return { retryAt };
   }
   const sent = await send(now);
-  // Nothing was waiting (another sender got it): the window stays as it was,
-  // so the next problem is still sent at once.
-  if (!sent)
-    await docClient.send(new UpdateCommand({
-      TableName: TABLE(), Key: STATE, ConditionExpression: "lastSentAt = :now", ExpressionAttributeValues: { ":now": now, ...(before === undefined ? {} : { ":b": before }) },
-      UpdateExpression: before === undefined ? "REMOVE lastSentAt" : "SET lastSentAt = :b",
-    })).catch(() => {});
-  return { sent };
+  if (sent) return { sent };
+  // Nothing was waiting (another sender got it): the window goes back to how
+  // it was, so the next problem is still sent at once. One that came in while
+  // this claim held the window (and so set no alarm) is sent now.
+  const reverted = await docClient.send(new UpdateCommand({
+    TableName: TABLE(), Key: STATE, ConditionExpression: "lastSentAt = :now", ExpressionAttributeValues: { ":now": now, ...(before === undefined ? {} : { ":b": before }) },
+    UpdateExpression: before === undefined ? "REMOVE lastSentAt" : "SET lastSentAt = :b",
+  })).then(() => true, () => false);
+  if (reverted && (await events()).length) return flushOrWait();
+  return { sent: 0 };
 }
 
 async function setAlarm(at: number) {
@@ -102,32 +104,42 @@ async function setAlarm(at: number) {
   if (!r.ok) throw new Error(`alarm: ${r.status}`);
 }
 
-// Everything waiting, in one message; the events sent are then deleted.
-async function send(now: number) {
-  const events: Event[] = [];
+async function events() {
+  const out: Event[] = [];
   let start: Record<string, unknown> | undefined;
   do {
     const r = await docClient.send(new QueryCommand({
       TableName: TABLE(), ConsistentRead: true, ExclusiveStartKey: start,
       KeyConditionExpression: "entityType = :a AND begins_with(entityId, :e)", ExpressionAttributeValues: { ":a": "ALERT", ":e": "ev#" },
     }));
-    events.push(...((r.Items ?? []) as Event[]));
+    out.push(...((r.Items ?? []) as Event[]));
     start = r.LastEvaluatedKey;
   } while (start);
-  if (!events.length) return 0;
+  return out;
+}
+
+// Everything waiting, in one message; the events sent are then deleted.
+async function send(now: number) {
+  const evs = await events();
+  if (!evs.length) return 0;
   const waiting = await openNotes();
-  const { subject, text } = summary(events.map((e) => ({ at: e.at, ...e.problem })), waiting, now);
+  const { subject, text } = summary(evs.map((e) => ({ at: e.at, ...e.problem })), waiting, now);
   try {
     await email(subject, text);
   } catch (e) {
     console.error("alert email failed, Telegram instead", e);
     await sendMessage(process.env.TELEGRAM_CHAT_ID!, escapeCharsForTelegramAPI(`${subject}\n\n${text}`.slice(0, 3900)));
   }
-  for (let i = 0; i < events.length; i += 25)
-    await docClient.send(new BatchWriteCommand({
-      RequestItems: { [TABLE()]: events.slice(i, i + 25).map((e) => ({ DeleteRequest: { Key: { entityType: "ALERT", entityId: e.entityId } } })) },
-    }));
-  return events.length;
+  for (let i = 0; i < evs.length; i += 25) {
+    let req: Record<string, unknown[]> | undefined = { [TABLE()]: evs.slice(i, i + 25).map((e) => ({ DeleteRequest: { Key: { entityType: "ALERT", entityId: e.entityId } } })) };
+    for (let tries = 0; req && Object.keys(req).length; tries++) {
+      if (tries) await new Promise((r) => setTimeout(r, Math.min(100 * 2 ** tries, 2000)));
+      if (tries > 8) throw new Error("alert events: not deleted"); // sent again next time
+      const r = await docClient.send(new BatchWriteCommand({ RequestItems: req as never }));
+      req = r.UnprocessedItems as typeof req;
+    }
+  }
+  return evs.length;
 }
 
 async function email(subject: string, text: string) {

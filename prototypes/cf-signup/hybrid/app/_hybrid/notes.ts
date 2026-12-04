@@ -23,7 +23,10 @@ const TABLE = () => process.env.DYNAMODB_TABLE!;
 export const NOTES_INDEX = "entityType-markedAt-index";
 
 export type Mark =
-  | { kind: "page"; id: string; username?: string }
+  // A city to publish: with a person to set from their row, or (a zoom note)
+  // only re-rendered for its map zoom, once the cities in `after` (whose
+  // change moves it) have published their counts.
+  | { kind: "page"; id: string; username?: string; after?: string[] }
   | { kind: "redirect"; from: string; to: string }
   | { kind: "notify"; username: string; cityId: string }
   | { kind: "notifyDelete"; username: string }
@@ -34,8 +37,14 @@ export type MarkItem = {
 };
 
 export const pageNoteId = (cityId: string, username = "") => `page#${cityId}#${username}`;
+// One page note per (city, person), and per (city, change it follows): "@"
+// can't be in an HN username.
 export const noteId = (mark: Mark, now: number, seq: number, by: string) =>
-  mark.kind === "page" ? pageNoteId(mark.id, mark.username) : `${mark.kind}#${now}#${by}#${seq}`;
+  mark.kind !== "page" ? `${mark.kind}#${now}#${by}#${seq}` : pageNoteId(mark.id, mark.username ?? (mark.after?.length ? `@${mark.after[0]}` : ""));
+
+// A city whose publish is still owed for a person: its counts on the map may
+// not be written yet.
+export const owesPeople = async (cityId: string) => (await cityNotes(cityId)).some((n) => n.mark.kind === "page" && !!n.mark.username);
 export const noteItem = (mark: Mark, now: number, seq: number, by: string): MarkItem => ({
   entityType: "MARK", entityId: noteId(mark, now, seq, by), markedAt: now, by, mark,
 });

@@ -28,10 +28,7 @@ import { logSuspect } from "@/app/_db/Place";
 import { City, FormCity, UserWithoutMetadata } from "@/app/_db/schema";
 import { planSignUp, SignUpPlan } from "@/app/_db/signUpPlan";
 import { cityPath } from "@/app/_lib/cityPath";
-import { cityGeo } from "@/app/_lib/geo";
 import { landingPath } from "@/app/_lib/landing";
-import { mapPlaces } from "@/app/_lib/mapCity";
-import { placeZoom } from "@/app/_lib/mapView";
 import { noHnProfileMessage, noMeetHnLinkMessage, profileMismatchMessage } from "@/app/_lib/profileLink";
 import { landsOn, redirectWrites } from "@/app/_lib/resolvePlace";
 import { alert } from "@/app/_hybrid/alerts";
@@ -41,6 +38,7 @@ import { Mark, MarkItem, noteItem } from "@/app/_hybrid/notes";
 import { isOsmBusy, OSM_BUSY_MESSAGE } from "@/app/_hybrid/osm";
 import { mapListNow, NOT_PUBLISHED, publishCities, reportFailed } from "@/app/_hybrid/publish";
 import { finishOneOffs, maybeSweep } from "@/app/_hybrid/sweep";
+import { zoomNeighbours } from "@/app/_hybrid/zoom";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // sweep.ts STALE_MS assumes it
@@ -184,37 +182,14 @@ function notesFor(plan: SignUpPlan, username: string, result: { kind: string; fr
   if ((result.kind !== "same" || plan.create) && map) {
     const appears = result.kind !== "same" && (target.hackers ?? 0) === 0 ? target : undefined;
     const leaves = result.kind === "moved" && oldPage && (oldPage.hackers ?? 0) === 1 ? oldPage : undefined;
-    for (const id of zoomNeighbours(map, appears, leaves, [plan.pageId, result.from])) notes.push({ kind: "page", id });
+    const after = [appears?.id, leaves?.id].filter((id): id is string => !!id);
+    for (const id of zoomNeighbours(map, appears, leaves, [plan.pageId, result.from])) notes.push({ kind: "page", id, after });
   }
   if (plan.redirect) for (const w of redirectWrites(plan.redirect.from, plan.redirect.to, plan.dir.redirectMap)) notes.push({ kind: "redirect", from: w.from, to: w.to });
   else if (plan.resolution === "redirect") notes.push({ kind: "redirect", from: plan.pickId, to: plan.pageId }); // its list item, in case it was lost
   notes.push({ kind: "notify", username, cityId: plan.pageId });
   if (plan.create && plan.suspects.length) notes.push({ kind: "suspects", cityId: plan.pageId, suspects: plan.suspects });
   return notes;
-}
-
-// The pages with members whose map-preview zoom (placeZoom, among the places
-// on the map) changes when `appears` gains its first member or `leaves` loses
-// its last, from the map's own files. Only places near them can change
-// (placeZoom is capped at CITY_ZOOM beyond ~1.1°), so only those are compared.
-// A transaction holds 100 items: at most NEIGHBOURS are noted.
-const WINDOW = 1.2;
-const NEIGHBOURS = 60;
-function zoomNeighbours(map: NonNullable<Awaited<ReturnType<typeof mapListNow>>>, appears: City | undefined, leaves: City | undefined, skip: (string | undefined)[]) {
-  if (!appears && !leaves) return [];
-  const spots = [appears, leaves].flatMap((c) => (c ? [cityGeo(c)] : [])).filter((g) => g && Number.isFinite(g.lat) && Number.isFinite(g.lon)) as { lat: number; lon: number }[];
-  const others = map.filter((c) => c.id !== appears?.id && c.id !== leaves?.id);
-  const before = mapPlaces([...others, ...(leaves ? [leaves] : [])]);
-  const after = mapPlaces([...others, ...(appears ? [appears] : [])]);
-  const changed: string[] = [];
-  for (const c of others) {
-    if (skip.includes(c.id)) continue;
-    const g = cityGeo(c);
-    if (!g || !spots.some((s) => Math.abs(s.lat - g.lat) < WINDOW && Math.abs(s.lon - g.lon) < WINDOW)) continue;
-    if (placeZoom(g, before) !== placeZoom(g, after)) changed.push(c.id);
-  }
-  if (changed.length > NEIGHBOURS) console.error(`zoom: ${changed.length} pages change, ${NEIGHBOURS} noted`);
-  return changed.slice(0, NEIGHBOURS);
 }
 
 // As live's applyPlan, with the tags expired by the caller (updateTag is for

@@ -11,7 +11,10 @@
 
 export type StoredSocial = { name: string; value: string; url?: string };
 export type Entry = { username: string; socials: StoredSocial[] | null; tags: string[] | null; updatedAt: number };
-export type MembersFile = { v: 1; cityId: string; builtAt: number; members: Entry[] };
+// `rev`: new at every write, so no two versions share an ETag (R2's ETag is
+// the content's MD5: without it, a file back to an earlier content would let
+// a write conditioned on that earlier version through).
+export type MembersFile = { v: 1; cityId: string; builtAt: number; rev: string; members: Entry[] };
 // A USER row, as far as a page needs it.
 export type Row = { username: string; cityId: string; about: string; updatedAt: number };
 export type ParseAbout = (about: string) => { socials: StoredSocial[] | null; tags: string[] | null };

@@ -22,6 +22,12 @@ describe("summary", () => {
   it("only fixes: says so in the subject", () => {
     expect(summary([{ at, kind: "countFixed", cityId: "c", from: 1, to: 0 }], 0, at).subject).toBe("meet.hn: 1 fixed on their own");
   });
+  it("shows 10 problems per city, then a count", () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({ at, kind: "failed" as const, cityId: "c", usernames: [`u${i}`], reason: "r" }));
+    const { text } = summary(many, 0, at);
+    expect(text.match(/page not updated/g)).toHaveLength(10);
+    expect(text).toContain("  …and 4 more.");
+  });
   it("shows the first 20 cities in full, then a count", () => {
     const many = Array.from({ length: 25 }, (_, i) => ({ at, kind: "stuck" as const, cityId: `c${i}`, note: `n${i}`, reason: "r" }));
     const { text } = summary(many, 0, at);

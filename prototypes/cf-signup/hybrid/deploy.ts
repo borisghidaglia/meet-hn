@@ -25,7 +25,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { baseFile, BASE, COUNTS, countsFile, type CountsFile, type MapBase } from "./app/_hybrid/mapFiles.ts";
+import { baseFile, BASE, COUNTS, patchCounts, type CountsFile, type MapBase } from "./app/_hybrid/mapFiles.ts";
 import * as P from "./app/_hybrid/pages.ts";
 
 const APP = ".hybrid-app";
@@ -147,8 +147,12 @@ if (STEPS.has("map")) {
   await put(BASE, JSON.stringify(baseFile(cities)), "application/json", P.JSON_FILE.cacheControl);
   for (let tries = 1; ; tries++) {
     const cur = await head(COUNTS); // first: the counts are read after it
-    const fresh = await query({ KeyConditionExpression: "entityType = :c", ExpressionAttributeValues: { ":c": "CITY" } });
-    if (await put(COUNTS, JSON.stringify(countsFile(fresh)), "application/json", P.JSON_FILE.cacheControl, cur)) break;
+    // Strongly consistent, so a count a publish just wrote isn't read as before it.
+    const fresh = await query({ ConsistentRead: true, KeyConditionExpression: "entityType = :c", ExpressionAttributeValues: { ":c": "CITY" } });
+    // Pages created since the base was read go in `added`, as a publish would.
+    const inBase = new Set(baseFile(cities).places.map((p) => p.id));
+    const next = patchCounts({ updatedAt: 0, counts: {}, added: [] }, (id) => inBase.has(id), fresh);
+    if (await put(COUNTS, JSON.stringify(next), "application/json", P.JSON_FILE.cacheControl, cur)) break;
     if (tries >= 10) throw new Error("counts: not settled");
   }
   log({ step: "map", places: cities.length });
@@ -162,7 +166,7 @@ if (STEPS.has("data")) {
   await pool(cities.filter((c) => (c.hackers ?? 0) > 0), 4, async (c) => {
     if (await head(P.membersKey(c.id))) return void had++;
     const rows = (await query({ IndexName: "cityId-updatedAt-index", KeyConditionExpression: "cityId = :c", ExpressionAttributeValues: { ":c": c.id } })).map(toRow);
-    const file: P.MembersFile = { v: 1, cityId: c.id, builtAt: Date.now(), members: P.rebuilt(c.id, rows, new Map(), lib.parseAbout) };
+    const file: P.MembersFile = { v: 1, cityId: c.id, builtAt: Date.now(), rev: crypto.randomUUID(), members: P.rebuilt(c.id, rows, new Map(), lib.parseAbout) };
     if (await put(P.membersKey(c.id), JSON.stringify(file), "application/json", P.JSON_FILE.cacheControl, null)) made++;
     else had++; // made meanwhile by a publish
   });
@@ -174,8 +178,6 @@ if (STEPS.has("pages")) {
   const r = lib.createRenderer(template);
   let rendered = 0, stubs = 0, redone = 0;
   const noData: string[] = [];
-  const counts = JSON.parse((await get(COUNTS))?.text ?? '{"counts":{},"added":[]}') as CountsFile;
-  const places = lib.mapPlaces(P.mapList(base, counts));
   await pool(cities, 16, async (c) => {
     const urlPath = lib.cityPath(c);
     const keys = P.pageKeys(urlPath);
@@ -187,16 +189,21 @@ if (STEPS.has("pages")) {
       // A city with members and no data file: never a stub over its page (the "data" step makes the file).
       if (!file && (c.hackers ?? 0) > 0) return void noData.push(c.id);
       const members = file ? (JSON.parse(file.text) as P.MembersFile).members : [];
+      // After the page's versions, as a publish reads them: a neighbour's
+      // publish that changed this page's zoom since is either seen here or
+      // refuses the writes below.
+      const settled = async () => !file || (await head(P.membersKey(c.id))) === file.etag;
       if (!members.length) {
         // As publish.ts: the stub first, on its version; then the other two
         // files; if the stub was replaced meanwhile, start again.
         if (!(await put(keys.html, P.stubHtml(P.mapAt(geo)), P.HTML.contentType, P.HTML.cacheControl, eHtml))) { redone++; continue; }
         const stub = await head(keys.html);
         await Promise.all([eRsc ? del(keys.rsc) : null, eTree ? del(keys.tree) : null]);
-        if ((await head(keys.html)) !== stub) { redone++; continue; }
+        if ((await head(keys.html)) !== stub || !(await settled())) { redone++; continue; }
         return void stubs++;
       }
-      const zoom = geo ? lib.placeZoom(geo, places) : undefined;
+      const counts = JSON.parse((await get(COUNTS))?.text ?? '{"counts":{},"added":[]}') as CountsFile;
+      const zoom = geo ? lib.placeZoom(geo, lib.mapPlaces(P.mapList(base, counts))) : undefined;
       const html = r.renderCityPage({ ...c, hackers: members.length, lat: geo?.lat ?? 0, lon: geo?.lon ?? 0, ...(zoom === undefined ? {} : { zoom }) }, members);
       const rsc = lib.flightOf(html);
       if (rsc === null) throw new Error(`render ${urlPath}: no flight in the HTML`);
@@ -205,7 +212,7 @@ if (STEPS.has("pages")) {
         put(keys.tree, r.routeTree(urlPath), P.RSC.contentType, P.RSC.cacheControl, eTree),
         put(keys.html, html, P.HTML.contentType, P.HTML.cacheControl, eHtml),
       ]);
-      if (ok.includes(false)) { redone++; continue; } // a publish got there first: redo from its data
+      if (ok.includes(false) || !(await settled())) { redone++; continue; } // a publish got there first: redo from its data
       return void rendered++;
     }
     throw new Error(`${urlPath}: not settled`);

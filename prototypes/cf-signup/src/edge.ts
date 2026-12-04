@@ -162,7 +162,7 @@ export function mime(from: string, to: string, subject: string, text: string, no
 async function email(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const { subject, text } = (await request.json().catch(() => ({}))) as { subject?: unknown; text?: unknown };
-  if (typeof subject !== "string" || typeof text !== "string" || subject.length > 200 || text.length > 100_000) return new Response("Bad request", { status: 400 });
+  if (typeof subject !== "string" || typeof text !== "string" || subject.length > 200 || text.length > 200_000) return new Response("Bad request", { status: 400 });
   if (!env.EMAIL) {
     if (env.WRITER_ONLY === "1") return new Response("No email binding", { status: 500 });
     // Local: kept for the tests (hybrid/scenarios-e2e.mjs reads _alerts/sent.json).

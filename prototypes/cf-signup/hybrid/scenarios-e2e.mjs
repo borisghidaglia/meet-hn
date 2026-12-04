@@ -173,6 +173,62 @@ await scenario("zoom-neighbour", async () => {
   return { neighbours: r.neighbours, around: around.length };
 });
 
+await scenario("leave-neighbour", async () => {
+  // A join into an empty place moves a neighbour's zoom; the leave that
+  // empties it again (through /api/delete) moves it back: byte for byte.
+  // Not every such join moves a zoom: try empty places until one does.
+  const cs = await counts();
+  const candidates = base.places.filter((p) => !cs[p.id] && !used.has(p.id) && base.places.some((q) => cs[q.id] && Math.abs(q.lat - p.lat) < 0.3 && Math.abs(q.lon - p.lon) < 0.3));
+  let e, before, around, join, u;
+  for (const [i, c] of candidates.slice(0, 8).entries()) {
+    used.add(c.id);
+    around = base.places.filter((p) => cs[p.id] && Math.abs(p.lat - c.lat) < 1.2 && Math.abs(p.lon - c.lon) < 1.2).map((p) => p.id);
+    before = new Map(await Promise.all(around.map(async (x) => [x, (await page(x)).html])));
+    u = `${RUN}-leaven${i}`;
+    join = await signUp(u, c.id);
+    assert.equal(join.success, true, JSON.stringify(join));
+    if (join.neighbours >= 1) { e = c; break; }
+  }
+  assert.ok(e, "no join moved a neighbour's zoom");
+  await sleep(10_500);
+  const gone = await leave(u);
+  assert.equal(gone.success, true, JSON.stringify(gone));
+  assert.equal(gone.neighbours, join.neighbours, "the leave notes the same neighbours");
+  let back = [];
+  for (let i = 0; i < 20; i++) {
+    await sleep(250);
+    back = (await Promise.all(around.map(async (x) => ((await page(x)).html === before.get(x) ? null : x)))).filter(Boolean);
+    if (!back.length) break;
+  }
+  assert.deepEqual(back, [], "every neighbour back to its page before the join");
+  await consistent(e.id, "leave-neighbour");
+  return { neighbours: gone.neighbours };
+});
+
+await scenario("zoom-waits", async () => {
+  // A zoom note whose source city still owes its person (its counts aren't
+  // on the map yet) is kept, not applied; once the source publishes, it is.
+  const cs = await counts();
+  const y = base.places.find((p) => !cs[p.id] && !used.has(p.id));
+  const z = base.places.find((p) => cs[p.id] && !used.has(p.id));
+  used.add(y.id); used.add(z.id);
+  const now = Date.now(), u = `${RUN}-waits`;
+  await db.send(new PutCommand({ TableName: TABLE, Item: { entityType: "MARK", entityId: `page#${y.id}#${u}`, markedAt: now, by: u, mark: { kind: "page", id: y.id, username: u } } }));
+  await db.send(new PutCommand({ TableName: TABLE, Item: { entityType: "MARK", entityId: `page#${z.id}#@${y.id}`, markedAt: now, by: u, mark: { kind: "page", id: z.id, after: [y.id] } } }));
+  const admin = (id) => post("/api/admin", { action: "rebuild", cityId: id }, { authorization: `Bearer ${ADMIN_SECRET}` });
+  const first = await admin(z.id);
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.equal(first.waiting, 1, "kept while the source owes its person");
+  assert.equal((await notes(z.id)).length, 1);
+  const src = await admin(y.id); // no row for u: the note sets them absent
+  assert.equal(src.ok, true, JSON.stringify(src));
+  assert.equal((await notes(y.id)).length, 0);
+  const second = await admin(z.id);
+  assert.equal(second.ok, true);
+  assert.equal(second.waiting, undefined);
+  assert.equal((await notes(z.id)).length, 0, "applied once the source published");
+});
+
 await scenario("burst", async () => {
   const id = busy();
   const before = (await city(id)).hackers;

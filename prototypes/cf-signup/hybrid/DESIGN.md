@@ -34,7 +34,7 @@ page from it, with no table read that grows with the city
 2. A resubmit that changes nothing writes nothing (its city is published if it still owes something).
 3. The profile's limit (`limits.ts`): 10 s between changes, 10 a day; leaves count too.
 4. The plan's own writes, as today (redirect rows, a new page, suspects).
-5. **One all-or-nothing write:** the user row, both counts (never below 0: a leave from a city already at 0 is let through, logged and alerted, and the city's next publish sets the count from its rows), the limit, and a **note** for each thing the change owes: each changed city with the person (`page#<city>#<user>`, one per city and person), the neighbours whose map zoom changes (`page#<city>#`, at most 60), each redirect, the Telegram message, the suspects alert.
+5. **One all-or-nothing write:** the user row, both counts (never below 0: a leave from a city already at 0 is let through, logged and alerted, and the city's next publish sets the count from its rows), the limit, and a **note** for each thing the change owes: each changed city with the person (`page#<city>#<user>`, one per city and person), the neighbours whose map zoom changes (`page#<city>#@<changed city>`, at most 60; also on a leave that empties a city), each redirect, the Telegram message, the suspects alert.
 6. **Its own cities published** (target and origin, before the reply), then, after the reply, the neighbours and the one-off notes.
 7. The reply: where to land, or "You're signed up, but your page couldn't be updated right now…" if the landing city couldn't be published (its note waits for the sweep; the admin is alerted). After a second pending, the form says "Almost there, updating your city page…" (`components/SlowNote.tsx`).
 
@@ -46,7 +46,8 @@ page from it, with no table read that grows with the city
 4. The data file, written on condition it is still the version read (`If-Match`; `If-None-Match: *` when new).
 5. The page's 3 files (`.html`, `.rsc`, `.segments/_tree.segment.rsc`), each `If-Match` the ETag read in step 1. A city left empty gets a redirect to the map: that HTML first (the lock), then the other two deleted, then the HTML re-read; if it changed meanwhile, start again. The map zoom comes from the map files, not the table.
 6. The counts file patched (if a person changed or the count was fixed): read, then the city rows (strong), then `If-Match`, up to 10 tries.
-7. Purge the page URL, then delete the notes applied (each on its `markedAt`, so a newer note is kept).
+7. Check the data file is still the version this publish wrote or read; if not, start again (a newer publish may have written the page files in between with content equal to what was read, so an `If-Match` passed: R2's ETag is the content's MD5, and each data file write carries a new `rev` so its versions never repeat).
+8. Purge the page URL, then delete the notes applied (each on its `markedAt`, so a newer note is kept). A zoom note is applied only once the city whose change it follows has no person left to publish (its counts are on the map); until then it is kept, and the sweep publishes cities with people before zoom-only ones.
 
 Any refused write (412, or R2's 429 on a second write within a second) starts the publish again from fresh reads, so the last write is always from the newest data.
 
@@ -118,9 +119,9 @@ Next's router reads the last two [checked in `segment-cache/cache.js`].
 Steps, each runnable alone (`deploy.ts assets,map,data,pages`):
 
 1. **assets:** the build's JS, CSS and public files (old ones kept, for open tabs and cached pages), the fixed pages (map, feedback, delete, not found), and this build's city-page template `_hybrid/template-<build>.json`, which the function renders with.
-2. **map:** `base.json`, then `counts.json` on condition it is still the version read.
+2. **map:** `base.json`, then `counts.json` from strongly consistent reads (pages missing from the base in `added`), on condition it is still the version read. Instances re-check `base.json` at most once a minute.
 3. **data:** a data file for each city with members that has none (the first deploy: all), from the city index, `If-None-Match: *`.
-4. **pages:** every city page rendered from its data file with this build's template, each file `If-Match` the version read before the data; a refusal redoes that city from the newer data. A city with members but no data file stops the deploy (never a stub over a real page).
+4. **pages:** every city page rendered from its data file with this build's template (its zoom from the counts read after the page's versions), each file `If-Match` the version read before the data, then the data file checked unchanged; otherwise that city is redone from the newer data. A city with members but no data file stops the deploy (never a stub over a real page).
 
 The function is deployed between steps 1 and 4. A sign-up during a deploy is never overwritten: its publish and the deploy both write on condition. An old warm instance may still render with the previous template for a while; its scripts are kept, so the page still works.
 
@@ -128,10 +129,12 @@ Locally: 907 data files in 3 s, 1008 pages (907 rendered, 101 stubs) in 10 s.
 
 ## Tests
 
-- `hybrid/test/*.test.ts` (vitest, from the repo root): the data file's rules and the alert text. 19 tests.
+- `hybrid/test/*.test.ts` (vitest, from the repo root): the data file's rules and the alert text. 20 tests.
 - `scripts/check-ui.ts` (`WORKER=… SERVER=.hybrid-app/.next/server/app`): every rendered page against Next's own prerender. 901 of 907 identical; the other 6 differ only in where Next puts `<meta name="next-size-adjust">`, which Next itself varies between its prerenders.
-- `hybrid/scenarios-e2e.mjs` (local stack): join, the limit and an edit, a move into an empty city and a leave out of it (stub again), the zoom neighbour, 5 joins to one city at once, a missing data file, count drift, the floor, a crash left to the sweep, alert batching through the Durable Object alarm, the admin rebuild, no notes left. 12 scenarios.
+- `hybrid/scenarios-e2e.mjs` (local stack): join, the limit and an edit, a move into an empty city and a leave out of it (stub again), the zoom neighbour, 5 joins to one city at once, a missing data file, count drift, the floor, a crash left to the sweep, alert batching through the Durable Object alarm, the admin rebuild, no notes left. 14 scenarios, with a leave that moves a neighbour's zoom back (byte for byte) and a zoom note waiting for its source city.
 - `hybrid/ui-e2e.mjs`: "Almost there" after a second, the fallback message, a leave from `/delete`.
+- `hybrid/notes-index.sh CityUserTable-hybrid-test`: the backup and the notes index, rehearsed on the test copy (2026-12-04): backup AVAILABLE in under a minute, index ACTIVE in 8.5 min, capped at 15 reads / 100 writes like the table.
+- An independent review of the first version found 7 minor races and 3 alert issues; all fixed, with the two scenarios above.
 - By hand: R2 down during a sign-up: the fallback in 51 ms, the note kept, `failed` alerted; R2 back, the sweep published the city and alerted `recovered`.
 
 ## Measured locally (2026-11-24, the earlier redo design; desktop, no real network)

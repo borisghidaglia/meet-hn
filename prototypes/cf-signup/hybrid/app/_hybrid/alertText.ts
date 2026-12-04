@@ -18,6 +18,7 @@ export type Problem =
 // The message: problems by city, the first 20 cities in full; the counts
 // fixed on their own; how many notes still wait. Pure.
 const SHOWN = 20;
+const PER_CITY = 10;
 export function summary(problems: (Problem & { at: number })[], waiting: number, now: number) {
   const time = (t: number) => new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC";
   const fixed = problems.filter((p) => p.kind === "countFixed" || p.kind === "recovered");
@@ -40,7 +41,8 @@ export function summary(problems: (Problem & { at: number })[], waiting: number,
   const cities = [...byCity];
   for (const [city, ps] of cities.slice(0, SHOWN)) {
     lines.push(`City ${city}:`);
-    for (const p of ps) lines.push(`  - ${line(p)}`);
+    for (const p of ps.slice(0, PER_CITY)) lines.push(`  - ${line(p)}`);
+    if (ps.length > PER_CITY) lines.push(`  …and ${ps.length - PER_CITY} more.`);
   }
   if (cities.length > SHOWN) lines.push(`…and ${cities.length - SHOWN} more cities (${cities.slice(SHOWN).reduce((n, [, ps]) => n + ps.length, 0)} problems).`);
   if (fixed.length) {
@@ -51,5 +53,5 @@ export function summary(problems: (Problem & { at: number })[], waiting: number,
   }
   lines.push("", `Notes still waiting now: ${waiting}.`, `Sent ${time(now)}.`);
   const subject = open.length ? `meet.hn: ${open.length} problem${open.length > 1 ? "s" : ""}${fixed.length ? `, ${fixed.length} fixed` : ""}` : `meet.hn: ${fixed.length} fixed on their own`;
-  return { subject, text: lines.join("\n") };
+  return { subject, text: lines.map((l) => (l.length > 500 ? `${l.slice(0, 500)}…` : l)).join("\n") };
 }
