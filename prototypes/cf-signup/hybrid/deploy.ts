@@ -14,11 +14,15 @@
 //      template, so every page loads this build's scripts: no table read per
 //      page. Each file is written on condition it is still the version read
 //      before its data, so a sign-up's newer publish is never overwritten
-//      (that city is redone from its newer data file).
+//      (that city is redone from its newer data file);
+//   5. the site's whole host purged from the CDN (pages are cached there for
+//      a year and purged one by one on change: without this a deploy's pages
+//      would wait for their next sign-up). PURGE_API (the zone's purge_cache
+//      URL), PURGE_TOKEN and SITE_HOST; locally (no Cloudflare) nothing to do.
 // The function must be deployed after step 1 (it reads its template) and
 // before step 4 (so no older function renders after it).
 //   DYNAMODB_ENDPOINT=http://localhost:<port> DYNAMODB_TABLE=<name>-local EDGE=http://localhost:8796 node --experimental-strip-types hybrid/deploy.ts [steps]
-// steps: "assets,map,data,pages" (default: all). The test (hybrid/TEST.md):
+// steps: "assets,map,data,pages,purge" (default: all). The test (hybrid/TEST.md):
 // TARGET=test, the test table copy with the test user's key, EDGE the test's
 // writer Worker; robots.txt disallows all.
 import fs from "node:fs";
@@ -32,7 +36,7 @@ const APP = ".hybrid-app";
 const SERVER = `${APP}/.next/server/app`;
 const EDGE = process.env.EDGE ?? "http://localhost:8796";
 const TOKEN = process.env.SHIM_TOKEN ?? "local-dev-only";
-const STEPS = new Set((process.argv[2] ?? "assets,map,data,pages").split(","));
+const STEPS = new Set((process.argv[2] ?? "assets,map,data,pages,purge").split(","));
 const { DYNAMODB_ENDPOINT = "", DYNAMODB_TABLE = "" } = process.env;
 const TEST = process.env.TARGET === "test";
 if (TEST) {
@@ -219,4 +223,16 @@ if (STEPS.has("pages")) {
   });
   if (noData.length) throw new Error(`no data file for ${noData.length} cities with members (run the "data" step): ${noData.slice(0, 5).join(", ")}`);
   log({ step: "pages", rendered, stubs, redone });
+}
+
+if (STEPS.has("purge")) {
+  const { PURGE_API, PURGE_TOKEN, SITE_HOST } = process.env;
+  if (!PURGE_API?.startsWith("https://api.cloudflare.com/")) log({ step: "purge", skipped: "no Cloudflare in front (local)" });
+  else {
+    if (!PURGE_TOKEN || !SITE_HOST) throw new Error("purge: set PURGE_TOKEN and SITE_HOST");
+    if (TEST && SITE_HOST !== "meethn-test.0m.studio") throw new Error("TARGET=test: SITE_HOST must be the test site");
+    const r = await fetch(PURGE_API, { method: "POST", headers: { authorization: `Bearer ${PURGE_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ hosts: [SITE_HOST] }) });
+    if (!r.ok) throw new Error(`purge ${SITE_HOST}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+    log({ step: "purge", host: SITE_HOST });
+  }
 }

@@ -116,12 +116,13 @@ Next's router reads the last two [checked in `segment-cache/cache.js`].
 
 ## Deploy (`hybrid/deploy.ts`)
 
-Steps, each runnable alone (`deploy.ts assets,map,data,pages`):
+Steps, each runnable alone (`deploy.ts assets,map,data,pages,purge`):
 
 1. **assets:** the build's JS, CSS and public files (old ones kept, for open tabs and cached pages), the fixed pages (map, feedback, delete, not found), and this build's city-page template `_hybrid/template-<build>.json`, which the function renders with.
 2. **map:** `base.json`, then `counts.json` from strongly consistent reads (pages missing from the base in `added`), on condition it is still the version read. Instances re-check `base.json` at most once a minute.
 3. **data:** a data file for each city with members that has none (the first deploy: all), from the city index, `If-None-Match: *`.
 4. **pages:** every city page rendered from its data file with this build's template (its zoom from the counts read after the page's versions), each file `If-Match` the version read before the data, then the data file checked unchanged; otherwise that city is redone from the newer data. A city with members but no data file stops the deploy (never a stub over a real page).
+5. **purge:** the site's whole host purged from the CDN, which keeps pages a year and otherwise purges them one at a time on change (found on the test site: without it, a redeploy's pages wait for their next sign-up).
 
 The function is deployed between steps 1 and 4. A sign-up during a deploy is never overwritten: its publish and the deploy both write on condition. An old warm instance may still render with the previous template for a while; its scripts are kept, so the page still works.
 
