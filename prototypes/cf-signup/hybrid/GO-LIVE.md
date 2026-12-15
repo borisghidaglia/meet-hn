@@ -19,7 +19,10 @@ Ready before go-live (2026-12-15): the zone's rules and SSL settings
 (`hybrid/cf-rules.sh`), the R2 bucket `meethn-site` (rehearsal copy of the
 site), the writer `meethn-writer` (workers.dev only, its 3 secrets), the
 Vercel project `meet-hn-api` (env, firewall rule, a production deployment, no
-domain), the live table's notes index.
+domain), the live table's notes index, the Turnstile widget "meet.hn feedback"
+(hostnames meet.hn and the test's; site key in `.env` as TURNSTILE_SITE_KEY and
+in both Vercel projects as NEXT_PUBLIC_TURNSTILE_SITE_KEY, secret as
+TURNSTILE_SECRET_KEY), Email Routing's catch-all destination (pre-added).
 
 ## 1. Nameservers to Cloudflare (Boris, at Njalla)
 
@@ -42,13 +45,18 @@ domain), the live table's notes index.
 ## 3. Email (right after activation: Njalla's forwarding may stop with its nameservers)
 
 - **Do (dashboard):** meet.hn → Email → Email Routing → enable. It replaces the
-  MX `mail.meet.hn` with Cloudflare's and adds its SPF record. Add rules
-  `hi@meet.hn` and `feedback@meet.hn` (and any other address Njalla forwards
-  today) → Boris's address (already verified on the account).
-- **Check:** a mail from another account to `hi@meet.hn` and to
-  `feedback@meet.hn` arrives. The alert path (the writer sends from alerts@meet.hn to ALERT_TO):
+  MX `mail.meet.hn` with Cloudflare's and adds its SPF record. Then mirror
+  Njalla's wildcard: **Catch-all address** → action "Send to an email" → the
+  address Njalla forwards to today (pre-added on 2026-12-15 as a destination;
+  Boris clicks its verification email beforehand: it must show "Verified").
+  No per-address rules: the alerts only send (from alerts@meet.hn, to the
+  writer's ALERT_TO, itself a verified destination).
+- **Check:** from another account, a mail to `hi@meet.hn` and one to a made-up
+  address (`zz-test-<anything>@meet.hn`) both arrive. The alert path (the writer sends from alerts@meet.hn to ALERT_TO):
   `printf 'header = "authorization: Bearer %s"\n' "$PROD_R2_SHIM_TOKEN" | curl -sS -K - -X POST https://meethn-writer.<subdomain>.workers.dev/__email -d '{"subject":"meet.hn alert test","text":"test"}'` arrives.
 - **Rollback:** disable Email Routing; restore `MX 10 mail.meet.hn` (DNS only).
+  Njalla's forwarding may no longer answer once its nameservers are gone: do
+  this step right after step 2.
 
 ## 4. Purge token
 
@@ -61,6 +69,8 @@ domain), the live table's notes index.
 
 - **Do:** `CF_TOKEN=$CF_TOKEN_MEETHN EDGE_HEADER_SECRET=$PROD_EDGE_HEADER_SECRET hybrid/cf-rules.sh` (re-run: replaces them whole, harmless).
 - **Check:** it prints 6 / 1 / 3 / 2 / 1 rules, ssl=strict, always_use_https=on.
+  The 10 transform rules are the Free plan's maximum for the whole zone: a new
+  header has to go into an existing rule (as the API's CORS did).
 - **Rollback:** none needed: they only match `meet.hn` and `api.meet.hn` when proxied.
 
 ## 6. api.meet.hn
@@ -72,13 +82,16 @@ domain), the live table's notes index.
   - Vercel shows the domain valid with a certificate (as on the test: ACME isn't redirected).
   - Through Cloudflare: `curl -s -X POST https://api.meet.hn/api/lookup -H 'content-type: text/plain' -d '{"kind":"city","cityId":"none"}'` → JSON (`null`).
   - Around Cloudflare: the same with `--resolve api.meet.hn:443:76.76.21.21` → 403 (Vercel firewall: no edge header).
-  - Rate limit: 4 quick POSTs to `/api/sign-up` with `{}` → the 4th is 429.
+  - Rate limit: 10 quick POSTs to `/api/sign-up` with `{}` and `-H 'origin: https://meet.hn' -D -` →
+    429s from about the 4th (Cloudflare's count lags a request or few), each with
+    `access-control-allow-origin: https://meet.hn` (so the forms can say "Too many tries").
+  - Feedback without a Turnstile token: `curl -s -X POST https://api.meet.hn/api/feedback -H 'content-type: text/plain' -d '{"feedback":"test","website":""}'` → 403 "Couldn't check that you're not a bot…".
 - **Rollback:** delete the CNAME, remove the domain from meet-hn-api. Nothing uses it yet.
 
 ## 7. Fresh build and data (just before the flip)
 
 - **Do:**
-  1. `TARGET=prod DYNAMODB_TABLE=$LIVE NEXT_PUBLIC_SIGNUP_API=https://api.meet.hn VERCEL_LINK=<folder linked to meet-hn-api, after vercel pull> hybrid/build.sh`
+  1. `TARGET=prod DYNAMODB_TABLE=$LIVE NEXT_PUBLIC_SIGNUP_API=https://api.meet.hn NEXT_PUBLIC_TURNSTILE_SITE_KEY=$TURNSTILE_SITE_KEY VERCEL_LINK=<folder linked to meet-hn-api, after vercel pull> hybrid/build.sh`
      (new cities since the last build get into sitemap.xml and places.json).
   2. `TARGET=prod DYNAMODB_TABLE=$LIVE EDGE=https://meethn-writer.<subdomain>.workers.dev SHIM_TOKEN=$PROD_R2_SHIM_TOKEN node --experimental-strip-types --no-warnings hybrid/deploy.ts assets`
   3. `cd .hybrid-app && $V deploy --prebuilt --prod --archive=tgz` (to meet-hn-api: the function reads the template step 2 put).
@@ -114,7 +127,10 @@ domain), the live table's notes index.
 
 - **Do:**
   - A real sign-up: Boris, or a test HN account with meet.hn in its about.
-  - Then a delete and a feedback message.
+  - Then a delete and a feedback message (Turnstile: usually nothing to click;
+    the message lands in the feedback chat).
+  - Five quick sends of the delete form: "Too many tries, please wait a few
+    seconds and try again." (not "couldn't be reached").
 - **Check:**
   - The sign-up lands on its city page, and the counts and map update.
   - Telegram receives the sign-up and delete messages (personal chat) and the feedback (feedback chat).
@@ -126,4 +142,5 @@ domain), the live table's notes index.
 
 After: keep the old Vercel project as it is (the rollback) for a few weeks;
 tear down the test resources (meethn-test*, 0m.studio rules, test table, test
-Vercel project) only on Boris's word.
+Vercel project, and the `meethn-test.0m.studio` hostname on the Turnstile
+widget) only on Boris's word.

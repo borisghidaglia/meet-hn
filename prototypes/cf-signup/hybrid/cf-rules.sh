@@ -7,6 +7,7 @@
 #     RSC segment), as the test;
 #   - late transform: api.meet.hn gets the edge header Vercel's firewall wants;
 #   - response headers: vary on the RSC headers, Next's segment/stale headers;
+#     CORS on every api.meet.hn answer, so the forms can read a rate-limit 429;
 #   - cache: everything on meet.hn cached a year at the edge (purged on
 #     change), RSC answers a minute, 404s a minute, query string ignored;
 #   - rate limit: per IP and colo, 3 requests / 10 s on sign-up, delete, feedback;
@@ -50,9 +51,13 @@ rules_for() {
     {description: "api.meet.hn: the edge header Vercel requires on the browser APIs", expression: "http.host eq \"\($api)\"", action: "rewrite",
      action_parameters: {headers: {"x-meethn-edge": {operation: "set", value: $s}}}}
   ]' ;;
-  http_response_headers_transform) jq -n --arg h "$H" --arg a "$ANSWERS" --arg rsc "$RSC" --arg seg "$SEG" --arg tree "$TREE" '[
-    {description: "meet.hn: pages vary on the RSC headers", expression: "\($h) and \($a)", action: "rewrite",
-     action_parameters: {headers: {vary: {operation: "set", value: "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch"}}}},
+  # The first rule also gives every API answer CORS, Cloudflare's own rate-limit
+  # 429 included, so the forms can read it and say "too many tries" (the Free
+  # plan's 10 transform rules are all used: one rule does both).
+  http_response_headers_transform) jq -n --arg h "$H" --arg a "$ANSWERS" --arg rsc "$RSC" --arg seg "$SEG" --arg tree "$TREE" --arg api "$API" --arg site "$SITE" '[
+    {description: "meet.hn: pages vary on the RSC headers; api.meet.hn: CORS on every answer, 429s included", expression: "(\($h) and \($a)) or http.host eq \"\($api)\"", action: "rewrite",
+     action_parameters: {headers: {vary: {operation: "set", value: "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch"},
+       "access-control-allow-origin": {operation: "set", value: "https://\($site)"}}}},
     {description: "meet.hn: segment answers", expression: "\($h) and \($a) and \($rsc) and \($seg) and not \($tree)", action: "rewrite",
      action_parameters: {headers: {"x-nextjs-postponed": {operation: "set", value: "2"}}}},
     {description: "meet.hn: navigation answers", expression: "\($h) and \($a) and \($rsc) and (not \($seg) or \($tree))", action: "rewrite",

@@ -77,6 +77,19 @@ const log = (o: object) => console.log(JSON.stringify({ s: (Date.now() - t0) / 1
 // --- R2, through the writer ---
 const s3 = (key: string) => `${EDGE}/__s3/${encodeURIComponent(key)}`;
 const auth = { authorization: `Bearer ${TOKEN}` };
+// A dropped connection (seen: ECONNRESET mid-deploy) is retried, as the
+// writer's answers are: every request here is safe to repeat (a conditional
+// PUT that landed answers 412 the second time, which counts as "someone else").
+async function fetch(url: string, init: RequestInit): Promise<Response> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await globalThis.fetch(url, init);
+    } catch (e) {
+      if (tries >= 5) throw e;
+      await new Promise((res) => setTimeout(res, 250 * 2 ** tries + Math.random() * 250));
+    }
+  }
+}
 async function head(key: string) {
   const r = await fetch(s3(key), { method: "HEAD", headers: auth });
   if (r.status === 404) return null;

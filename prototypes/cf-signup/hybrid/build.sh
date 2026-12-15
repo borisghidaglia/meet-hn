@@ -34,6 +34,9 @@ if [[ "$TARGET" == test || "$TARGET" == prod ]]; then
   [[ -n "${VERCEL_LINK:-}" && -f "$VERCEL_LINK/.vercel/project.json" ]] || { echo "TARGET=$TARGET: set VERCEL_LINK to a folder linked to $WANT_PROJECT" >&2; exit 1; }
   [[ "$(jq -r .projectName "$VERCEL_LINK/.vercel/project.json")" == "$WANT_PROJECT" ]] || { echo "TARGET=$TARGET: VERCEL_LINK must be linked to $WANT_PROJECT" >&2; exit 1; }
   [[ "$NEXT_PUBLIC_SIGNUP_API" == "$WANT_API" ]] || { echo "TARGET=$TARGET: NEXT_PUBLIC_SIGNUP_API must be $WANT_API" >&2; exit 1; }
+  # The feedback form's Turnstile widget (public; the API holds its secret).
+  [[ "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" == 0x* ]] || { echo "TARGET=$TARGET: set NEXT_PUBLIC_TURNSTILE_SITE_KEY (the Turnstile widget's site key)" >&2; exit 1; }
+  export NEXT_PUBLIC_TURNSTILE_SITE_KEY
   export AWS_REGION=us-east-1
   if [[ "$TARGET" == test ]]; then export HYBRID_TEST=1 TELEGRAM_OFF=1; fi
 else
@@ -50,7 +53,7 @@ APP=.hybrid-app
 rm -rf $APP && mkdir $APP
 git -C ../.. archive "$COMMIT" | tar -x -C $APP
 rm -f $APP/.env*
-cp next/MapComponent.tsx next/MapFromFiles.tsx hybrid/components/SlowNote.tsx $APP/components/
+cp next/MapComponent.tsx next/MapFromFiles.tsx hybrid/components/SlowNote.tsx hybrid/components/Turnstile.tsx $APP/components/
 cp -R hybrid/app/. $APP/app/
 cp hybrid/proxy.ts hybrid/vercel.json $APP/
 # This build's id: its pages' template on R2 is _hybrid/template-<id>.json
@@ -75,6 +78,17 @@ for f in SignUpForm MoveHere; do
 import { SlowNote } from "@/components/SlowNote";#' $APP/components/$f.tsx
   [ "$(grep -c 'SlowNote' $APP/components/$f.tsx)" = 2 ] || { echo "$f: the slow note wasn't patched in" >&2; exit 1; }
 done
+# The feedback form: Cloudflare Turnstile (components/Turnstile.tsx) in place
+# of Vercel BotID, whose client setup (instrumentation-client.ts, guarding a
+# POST to /feedback that no longer exists) is dropped.
+sed -i '' 's#^      <div className="flex justify-between gap-2 self-end">#      <Turnstile />\
+&#' $APP/components/FeedbackForm.tsx
+sed -i '' 's#^import { SubmitButton } from "@/components/SubmitButton";#&\
+import { Turnstile } from "@/components/Turnstile";#' $APP/components/FeedbackForm.tsx
+[ "$(grep -c 'Turnstile' $APP/components/FeedbackForm.tsx)" = 2 ] || { echo "FeedbackForm: the Turnstile widget wasn't patched in" >&2; exit 1; }
+grep -q 'initBotId' $APP/instrumentation-client.ts && [ "$(grep -c . $APP/instrumentation-client.ts)" -le 8 ] \
+  || { echo "instrumentation-client.ts isn't the BotID setup expected: check before dropping it" >&2; exit 1; }
+rm $APP/instrumentation-client.ts
 # Outside APIs, overridable (unset: the real ones).
 sed -i '' 's#`https://hacker-news.firebaseio.com/v0/user/#`${process.env.HN_API ?? "https://hacker-news.firebaseio.com"}/v0/user/#' $APP/app/_actions/common/hn.ts
 sed -i '' 's#`https://api.telegram.org/bot${botToken}/sendMessage`#`${process.env.TELEGRAM_API ?? `https://api.telegram.org/bot${botToken}`}/sendMessage`#' $APP/app/_lib/telegram.ts
@@ -117,7 +131,7 @@ if [[ "$TARGET" == test || "$TARGET" == prod ]]; then
   # placeholders) and the pull's OIDC token are dropped: the build reads the
   # table with the test key from this shell, the functions get theirs on Vercel.
   cp -R "$VERCEL_LINK/.vercel" $APP/
-  sed -i '' -E '/^(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|R2_SHIM_TOKEN|PURGE_TOKEN|ALERTS_SECRET|ADMIN_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID|TELEGRAM_FEEDBACK_CHAT_ID|VERCEL_OIDC_TOKEN)=/d' $APP/.vercel/.env.production.local
+  sed -i '' -E '/^(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|R2_SHIM_TOKEN|PURGE_TOKEN|ALERTS_SECRET|ADMIN_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID|TELEGRAM_FEEDBACK_CHAT_ID|TURNSTILE_SECRET_KEY|VERCEL_OIDC_TOKEN)=/d' $APP/.vercel/.env.production.local
   (cd $APP && "${VERCEL:-vercel}" build --prod --yes)
 else
   (cd $APP && npx next build)

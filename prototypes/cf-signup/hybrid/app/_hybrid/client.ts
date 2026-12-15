@@ -24,7 +24,9 @@ class CallError extends Error {
 }
 
 type FormState = { success: boolean; message: string } | undefined;
-const TOO_MANY = "Too many tries from this connection: wait a few seconds, then try again.";
+// Cloudflare's rate limit (3 tries in 10 s per IP): its 429 is readable here
+// because the zone's response-header rule adds CORS to every API answer (hybrid/cf-rules.sh).
+const TOO_MANY = "Too many tries, please wait a few seconds and try again.";
 
 export const addUser = async (formCity: FormCity | undefined, _prev: unknown, formData: FormData): Promise<FormState> => {
   let r: { success: boolean; message?: string; landing?: string };
@@ -60,12 +62,17 @@ export const getCity = async (cityId: string | undefined): Promise<City | undefi
 
 export const resolvePick = (pickId: string): Promise<FormCity | null> => call("/api/lookup", { kind: "pick", pickId });
 
-// The contact form (live app/_actions/sendFeedback.tsx): its fields as JSON.
+// The contact form (live app/_actions/sendFeedback.tsx): its fields as JSON,
+// with the Turnstile token (components/Turnstile.tsx), which works once.
+export const NOT_VERIFIED = "Couldn't check that you're not a bot. Wait a few seconds and try again, or email feedback@meet.hn.";
 export const sendFeedback = async (_prev: unknown, formData: FormData): Promise<FormState> => {
+  if (!formData.get("cf-turnstile-response")) return { success: false, message: NOT_VERIFIED }; // not ready yet, or blocked
   try {
     return await call("/api/feedback", Object.fromEntries([...formData.entries()].filter(([, v]) => typeof v === "string")));
   } catch (e) {
     if (e instanceof CallError && e.status === 429) return { success: false, message: TOO_MANY };
     return { success: false, message: "meet.hn couldn't be reached. Please try again or email feedback@meet.hn." };
+  } finally {
+    window.turnstile?.reset(); // a fresh token for the next send
   }
 };

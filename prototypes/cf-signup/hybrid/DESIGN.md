@@ -137,8 +137,13 @@ in a publish. `DATA_CONCURRENCY` (prod 2) keeps the live table's read cap
 mostly for the live app. The zone's rules are `hybrid/cf-rules.sh`; the writer
 is `wrangler.writer.prod.toml`; the API is the Vercel project meet-hn-api
 (api.meet.hn, its firewall denying the browser APIs without Cloudflare's edge
-header). The feedback form posts to `/api/feedback` (no BotID: its challenge
-needs the page on Vercel; the honeypot, the rate limit and the edge header remain).
+header). The feedback form posts to `/api/feedback` with a Cloudflare Turnstile
+token (`hybrid/components/Turnstile.tsx`, in place of live's BotID, whose
+challenge needs the page on Vercel); the route checks it with siteverify
+(success, hostname, action `feedback`) and refuses a missing or bad one with 403.
+The honeypot, the rate limit and the edge header remain. Cloudflare's rate-limit
+429 carries CORS (the API host's response-header rule), so the three forms
+read it and say "Too many tries, please wait a few seconds and try again."
 
 ## Tests
 
