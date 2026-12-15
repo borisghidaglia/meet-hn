@@ -29,7 +29,7 @@ TURNSTILE_SECRET_KEY), Email Routing's catch-all destination (pre-added).
 - **Do:** only once the DS watcher says SAFE (or no DS at any .hn server and
   meet.hn resolves without SERVFAIL): set the nameservers to
   `gracie.ns.cloudflare.com` and `rustam.ns.cloudflare.com`.
-- **Check:** `dig +short NS meet.hn @a.ns.hn` shows Cloudflare's; `dig A meet.hn`
+- **Check:** `dig +norec NS meet.hn @ns1.anycastdns.cz` (a .hn registry server) shows Cloudflare's; `dig A meet.hn`
   and `dig MX meet.hn` (and `+cd` off: no SERVFAIL) answer as before:
   76.76.21.21 and `10 mail.meet.hn`. `curl -sI https://meet.hn` still `server: Vercel`.
 - **Rollback:** set Njalla's nameservers back. Both sides answer the same
