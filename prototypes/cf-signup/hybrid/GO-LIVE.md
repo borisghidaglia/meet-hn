@@ -54,6 +54,13 @@ TURNSTILE_SECRET_KEY), Email Routing's catch-all destination (pre-added).
 - **Check:** from another account, a mail to `hi@meet.hn` and one to a made-up
   address (`zz-test-<anything>@meet.hn`) both arrive. The alert path (the writer sends from alerts@meet.hn to ALERT_TO):
   `printf 'header = "authorization: Bearer %s"\n' "$PROD_R2_SHIM_TOKEN" | curl -sS -K - -X POST https://meethn-writer.<subdomain>.workers.dev/__email -d '{"subject":"meet.hn alert test","text":"test"}'` arrives.
+  Done 2026-12-15 by API: Cloudflare refuses to enable while a non-Cloudflare MX
+  exists, so the MX was deleted first, then `POST /zones/$Z/email/routing/dns`
+  with `{}` (a name is only for subdomains), then `PUT …/email/routing/rules/catch_all`.
+  `A mail.meet.hn` kept for the rollback. Resolvers that still hold Njalla's
+  nameservers (the .hn delegation's TTL is 24 h; Google's resolver held them
+  ~6 h after the switch) still send mail to Njalla's server: test inbound mail
+  only the next day.
 - **Rollback:** disable Email Routing; restore `MX 10 mail.meet.hn` (DNS only).
   Njalla's forwarding may no longer answer once its nameservers are gone: do
   this step right after step 2.
@@ -114,6 +121,13 @@ TURNSTILE_SECRET_KEY), Email Routing's catch-all destination (pre-added).
 - **Rollback (1 minute):** `npx wrangler r2 bucket domain remove meethn-site --domain meet.hn`,
   then re-create `A meet.hn 76.76.21.21`, DNS only. The old app serves again, on the
   same table, so no sign-up is lost.
+
+Stale resolvers: for up to a day after step 1 (the .hn delegation's 24 h TTL,
+then Njalla's 3 h record TTL), resolvers that still hold Njalla's nameservers
+send visitors to the old app. Safe (same table), but its sign-ups reach R2 only
+through step 9: run step 9 again a few times until a day and a half after step 1.
+A resolver asking for `meet.hn` in the seconds between 8.1 and 8.2 caches "no
+address" for the SOA minimum (1800 s): lower it first if that matters.
 
 ## 9. Catch-up and purge
 
