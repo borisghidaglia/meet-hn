@@ -128,6 +128,18 @@ The function is deployed between steps 1 and 4. A sign-up during a deploy is nev
 
 Locally: 907 data files in 3 s, 1008 pages (907 rendered, 101 stubs) in 10 s.
 
+**Production** (`TARGET=prod`; the steps in `hybrid/GO-LIVE.md`): the build
+records its target and API (`.hybrid-app/HYBRID_TARGET`) and `deploy.ts` deploys
+it only to that target. `REFRESH=1` rebuilds every data file, not only missing
+ones (the go-live, so files written before it can't be stale): where the city
+index and the current file disagree, the user's row, read strongly, decides, as
+in a publish. `DATA_CONCURRENCY` (prod 2) keeps the live table's read cap
+mostly for the live app. The zone's rules are `hybrid/cf-rules.sh`; the writer
+is `wrangler.writer.prod.toml`; the API is the Vercel project meet-hn-api
+(api.meet.hn, its firewall denying the browser APIs without Cloudflare's edge
+header). The feedback form posts to `/api/feedback` (no BotID: its challenge
+needs the page on Vercel; the honeypot, the rate limit and the edge header remain).
+
 ## Tests
 
 - `hybrid/test/*.test.ts` (vitest, from the repo root): the data file's rules and the alert text. 20 tests.

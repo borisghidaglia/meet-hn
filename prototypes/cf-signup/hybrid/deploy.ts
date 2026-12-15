@@ -24,7 +24,14 @@
 //   DYNAMODB_ENDPOINT=http://localhost:<port> DYNAMODB_TABLE=<name>-local EDGE=http://localhost:8796 node --experimental-strip-types hybrid/deploy.ts [steps]
 // steps: "assets,map,data,pages,purge" (default: all). The test (hybrid/TEST.md):
 // TARGET=test, the test table copy with the test user's key, EDGE the test's
-// writer Worker; robots.txt disallows all.
+// writer Worker; robots.txt disallows all. Production: TARGET=prod, the live
+// table, EDGE the production writer (wrangler.writer.prod.toml), SITE_HOST
+// meet.hn; the build's own robots.txt.
+// REFRESH=1: the "data" step rebuilds every city's data file from the table
+// (each on condition it is still the version read), not only missing ones:
+// the go-live deploy, so files written before it can't be stale.
+// DATA_CONCURRENCY (default 4; prod 2): city queries at once, so the live
+// app keeps most of the table's read cap during a deploy.
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -39,13 +46,27 @@ const TOKEN = process.env.SHIM_TOKEN ?? "local-dev-only";
 const STEPS = new Set((process.argv[2] ?? "assets,map,data,pages,purge").split(","));
 const { DYNAMODB_ENDPOINT = "", DYNAMODB_TABLE = "" } = process.env;
 const TEST = process.env.TARGET === "test";
-if (TEST) {
+const PROD = process.env.TARGET === "prod";
+const LIVE_TABLE = "CityUserTable-prod-2024-09-21-1-restored-2024-10-8";
+if (PROD) {
+  if (DYNAMODB_TABLE !== LIVE_TABLE || DYNAMODB_ENDPOINT || !process.env.AWS_ACCESS_KEY_ID) throw new Error("TARGET=prod: the live table, with its key");
+  if (EDGE !== "https://meethn-writer.<subdomain>.workers.dev" || TOKEN.length < 32) throw new Error("TARGET=prod: EDGE must be the production writer, with its token");
+} else if (TEST) {
   if (DYNAMODB_TABLE !== "CityUserTable-hybrid-test" || DYNAMODB_ENDPOINT || !process.env.AWS_ACCESS_KEY_ID) throw new Error("TARGET=test: the test table copy only, with the test user's key");
   if (EDGE !== "https://meethn-test-writer.<subdomain>.workers.dev" || TOKEN.length < 32) throw new Error("TARGET=test: EDGE must be the test's writer, with its token");
 } else {
   if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(DYNAMODB_ENDPOINT) || !DYNAMODB_TABLE.endsWith("-local") || /prod|analysis/i.test(DYNAMODB_TABLE))
     throw new Error("set DYNAMODB_ENDPOINT to a local DynamoDB and DYNAMODB_TABLE to a local copy");
   if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(EDGE)) throw new Error("EDGE must be the local edge Worker");
+}
+// The build must be this target's (hybrid/build.sh writes which, and where its
+// pages send the form): a test build deployed to meet.hn would send sign-ups to
+// the test API, a prod build on the test site would send them to the live one.
+{
+  const [built = "", api = ""] = fs.readFileSync(`${APP}/HYBRID_TARGET`, "utf8").trim().split(" ");
+  const want = PROD ? "prod" : TEST ? "test" : "local";
+  const wantApi = PROD ? "https://api.meet.hn" : TEST ? "https://meethn-test-api.0m.studio" : null;
+  if (built !== want || (wantApi && api !== wantApi)) throw new Error(`this build is TARGET=${built || "?"} (API ${api || "?"}), not ${want}: rebuild with hybrid/build.sh`);
 }
 const BUILD = fs.readFileSync(`${APP}/HYBRID_BUILD_ID`, "utf8").trim();
 const lib = await import(path.resolve(`${APP}/app/_hybrid/render.generated.js`));
@@ -91,8 +112,8 @@ const pool = async <T>(items: T[], n: number, fn: (t: T) => Promise<unknown>) =>
 // --- the table ---
 const require = createRequire(path.resolve("../../package.json"));
 const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
-const { DynamoDBDocumentClient, QueryCommand } = require("@aws-sdk/lib-dynamodb");
-const db = DynamoDBDocumentClient.from(new DynamoDBClient(TEST
+const { DynamoDBDocumentClient, GetCommand, QueryCommand } = require("@aws-sdk/lib-dynamodb");
+const db = DynamoDBDocumentClient.from(new DynamoDBClient(TEST || PROD
   ? { region: "us-east-1", maxAttempts: 10, retryMode: "adaptive" } // the table's read cap: back off, don't fail
   : { region: "us-east-1", endpoint: DYNAMODB_ENDPOINT, credentials: { accessKeyId: "local", secretAccessKey: "local" } }));
 async function query(params: object) {
@@ -165,16 +186,36 @@ const base = JSON.parse((await get(BASE))!.text) as { places: MapBase[] };
 
 // --- 3. data files for the cities that have none ---
 const toRow = (u: any): P.Row => ({ username: u.username, cityId: u.cityId, about: u.about, updatedAt: u.updatedAt });
+const REFRESH = process.env.REFRESH === "1";
+const DATA_CONCURRENCY = Number(process.env.DATA_CONCURRENCY || (PROD ? 2 : 4));
+if (!Number.isInteger(DATA_CONCURRENCY) || DATA_CONCURRENCY < 1) throw new Error(`DATA_CONCURRENCY must be a whole number from 1: ${process.env.DATA_CONCURRENCY}`);
 if (STEPS.has("data")) {
-  let made = 0, had = 0;
-  await pool(cities.filter((c) => (c.hackers ?? 0) > 0), 4, async (c) => {
-    if (await head(P.membersKey(c.id))) return void had++;
+  let made = 0, had = 0, refreshed = 0, confirmedRows = 0;
+  await pool(cities, DATA_CONCURRENCY, async (c) => {
+    // REFRESH reads the file itself: it is what the index is checked against.
+    const cur = REFRESH ? await get(P.membersKey(c.id)) : null;
+    const etag = REFRESH ? (cur?.etag ?? null) : await head(P.membersKey(c.id));
+    if (!REFRESH && (etag || (c.hackers ?? 0) === 0)) return void (etag && had++);
+    if (REFRESH && !etag && (c.hackers ?? 0) === 0) return; // an empty city with no file: nothing to refresh
     const rows = (await query({ IndexName: "cityId-updatedAt-index", KeyConditionExpression: "cityId = :c", ExpressionAttributeValues: { ":c": c.id } })).map(toRow);
-    const file: P.MembersFile = { v: 1, cityId: c.id, builtAt: Date.now(), rev: crypto.randomUUID(), members: P.rebuilt(c.id, rows, new Map(), lib.parseAbout) };
-    if (await put(P.membersKey(c.id), JSON.stringify(file), "application/json", P.JSON_FILE.cacheControl, null)) made++;
-    else had++; // made meanwhile by a publish
+    // The index lags the table: where it and the file disagree (a sign-up or
+    // delete the file has and the index not yet, or the reverse), the user's
+    // own row, read strongly, decides, as a publish does (app/_hybrid/publish.ts).
+    const confirmed = new Map<string, P.Row | null>();
+    if (cur) {
+      const names = P.toConfirm(rows, (JSON.parse(cur.text) as P.MembersFile).members);
+      for (const u of names) {
+        const r = await db.send(new GetCommand({ TableName: DYNAMODB_TABLE, Key: { entityType: "USER", entityId: u }, ConsistentRead: true }));
+        confirmed.set(u, r.Item ? toRow(r.Item) : null);
+      }
+      confirmedRows += names.length;
+    }
+    const file: P.MembersFile = { v: 1, cityId: c.id, builtAt: Date.now(), rev: crypto.randomUUID(), members: P.rebuilt(c.id, rows, confirmed, lib.parseAbout) };
+    // Missing: only if still missing. REFRESH: only if still the version read.
+    if (await put(P.membersKey(c.id), JSON.stringify(file), "application/json", P.JSON_FILE.cacheControl, etag ?? null)) etag ? refreshed++ : made++;
+    else had++; // a publish wrote it meanwhile: its version is newer
   });
-  log({ step: "data", made, had });
+  log({ step: "data", made, refreshed, had, refresh: REFRESH, confirmedRows });
 }
 
 // --- 4. every city page, from its data file ---
@@ -231,6 +272,7 @@ if (STEPS.has("purge")) {
   else {
     if (!PURGE_TOKEN || !SITE_HOST) throw new Error("purge: set PURGE_TOKEN and SITE_HOST");
     if (TEST && SITE_HOST !== "meethn-test.0m.studio") throw new Error("TARGET=test: SITE_HOST must be the test site");
+    if (PROD && SITE_HOST !== "meet.hn") throw new Error("TARGET=prod: SITE_HOST must be meet.hn");
     const r = await fetch(PURGE_API, { method: "POST", headers: { authorization: `Bearer ${PURGE_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ hosts: [SITE_HOST] }) });
     if (!r.ok) throw new Error(`purge ${SITE_HOST}: ${r.status} ${(await r.text()).slice(0, 200)}`);
     log({ step: "purge", host: SITE_HOST });

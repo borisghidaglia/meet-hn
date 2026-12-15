@@ -20,12 +20,24 @@ COMMIT=${1:-27e800f}
 # `vercel build` on the test table copy only (hybrid/TEST.md); its AWS key,
 # the test user's, can reach no other table.
 TEST_TABLE=CityUserTable-hybrid-test
-if [[ "${TARGET:-local}" == test ]]; then
-  [[ "${DYNAMODB_TABLE:-}" == "$TEST_TABLE" && -z "${DYNAMODB_ENDPOINT:-}" && -n "${AWS_ACCESS_KEY_ID:-}" ]] \
-    || { echo "TARGET=test: set DYNAMODB_TABLE=$TEST_TABLE, no DYNAMODB_ENDPOINT, and the test user's AWS key" >&2; exit 1; }
-  [[ -n "${VERCEL_LINK:-}" && -f "$VERCEL_LINK/.vercel/project.json" ]] || { echo "TARGET=test: set VERCEL_LINK to a folder linked to the test project" >&2; exit 1; }
-  export HYBRID_TEST=1 TELEGRAM_OFF=1 AWS_REGION=us-east-1
+# TARGET=prod: the API for meet.hn (Vercel project meet-hn-api, api.meet.hn),
+# on the live table. The build reads the table (Next prerenders the pages;
+# only the fixed pages, the metadata files and the template are kept), at the
+# table's read cap like any reader. Telegram is on.
+LIVE_TABLE=CityUserTable-prod-2024-09-21-1-restored-2024-10-8
+TARGET=${TARGET:-local}
+if [[ "$TARGET" == test || "$TARGET" == prod ]]; then
+  if [[ "$TARGET" == test ]]; then WANT_TABLE=$TEST_TABLE WANT_PROJECT=meet-hn-hybrid-test WANT_API=https://meethn-test-api.0m.studio
+  else WANT_TABLE=$LIVE_TABLE WANT_PROJECT=meet-hn-api WANT_API=https://api.meet.hn; fi
+  [[ "${DYNAMODB_TABLE:-}" == "$WANT_TABLE" && -z "${DYNAMODB_ENDPOINT:-}" && -n "${AWS_ACCESS_KEY_ID:-}" ]] \
+    || { echo "TARGET=$TARGET: set DYNAMODB_TABLE=$WANT_TABLE, no DYNAMODB_ENDPOINT, and its AWS key" >&2; exit 1; }
+  [[ -n "${VERCEL_LINK:-}" && -f "$VERCEL_LINK/.vercel/project.json" ]] || { echo "TARGET=$TARGET: set VERCEL_LINK to a folder linked to $WANT_PROJECT" >&2; exit 1; }
+  [[ "$(jq -r .projectName "$VERCEL_LINK/.vercel/project.json")" == "$WANT_PROJECT" ]] || { echo "TARGET=$TARGET: VERCEL_LINK must be linked to $WANT_PROJECT" >&2; exit 1; }
+  [[ "$NEXT_PUBLIC_SIGNUP_API" == "$WANT_API" ]] || { echo "TARGET=$TARGET: NEXT_PUBLIC_SIGNUP_API must be $WANT_API" >&2; exit 1; }
+  export AWS_REGION=us-east-1
+  if [[ "$TARGET" == test ]]; then export HYBRID_TEST=1 TELEGRAM_OFF=1; fi
 else
+  WANT_TABLE=""
   [[ "${DYNAMODB_ENDPOINT:-}" =~ ^http://(localhost|127\.0\.0\.1):[0-9]+$ && "${DYNAMODB_TABLE:-}" == *-local && ! "${DYNAMODB_TABLE}" =~ [Pp]rod|[Aa]nalysis ]] \
     || { echo "set DYNAMODB_ENDPOINT to a local DynamoDB and DYNAMODB_TABLE to a local copy" >&2; exit 1; }
   export LOCAL_ONLY=1 AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local AWS_REGION=us-east-1
@@ -46,10 +58,11 @@ cp hybrid/proxy.ts hybrid/vercel.json $APP/
 BUILD_ID="$(git -C ../.. rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M%S)"
 printf '// Written by hybrid/build.sh: this build'"'"'s id (its template on R2).\nexport const BUILD = "%s";\n' "$BUILD_ID" > $APP/app/_hybrid/build.generated.ts
 echo "$BUILD_ID" > $APP/HYBRID_BUILD_ID
+echo "$TARGET $NEXT_PUBLIC_SIGNUP_API" > $APP/HYBRID_TARGET # hybrid/deploy.ts deploys a build only to its own target
 
 # The forms' server actions → app/_hybrid/client.ts.
-for f in components/SignUpForm.tsx components/MoveHere.tsx components/PlaceSignUp.tsx components/DeleteForm.tsx; do
-  sed -i '' -E 's#"@/app/_actions/(addUser|deleteUser|getCity|getUser|resolvePick)"#"@/app/_hybrid/client"#' $APP/$f
+for f in components/SignUpForm.tsx components/MoveHere.tsx components/PlaceSignUp.tsx components/DeleteForm.tsx components/FeedbackForm.tsx; do
+  sed -i '' -E 's#"@/app/_actions/(addUser|deleteUser|getCity|getUser|resolvePick|sendFeedback)"#"@/app/_hybrid/client"#' $APP/$f
   ! grep -q '@/app/_actions/' $APP/$f || { echo "$f still imports a server action" >&2; exit 1; }
 done
 # "Almost there…" once a sign-up has been pending a second (components/SlowNote.tsx).
@@ -77,15 +90,17 @@ import { lookupUrl, OSM_KEY#' $APP/app/_db/Place.ts
 [ "$(grep -c 'await osmTurn();' $APP/app/_db/Place.ts)" = 2 ] && [ "$(grep -c 'fetch(' $APP/app/_db/Place.ts)" = 2 ] && grep -q '_hybrid/osm' $APP/app/_db/Place.ts \
   || { echo "Place.ts: the two Nominatim calls weren't found to patch" >&2; exit 1; }
 
-# The test's guards, in the app itself: the DynamoDB client refuses any table
-# but the test copy (or a local one), and Telegram sends nothing.
-cat >> $APP/app/_db/Client.ts <<'GUARD'
+# The guards, in the app itself: the DynamoDB client refuses any table but
+# this target's (test: the test copy; prod: the live table; local: a local
+# copy), and on test Telegram sends nothing.
+cat >> $APP/app/_db/Client.ts <<GUARD
 
-// The hybrid test (hybrid/build.sh): only the test copy, or a local table.
+// The hybrid (hybrid/build.sh, TARGET=$TARGET): only this target's table.
 {
   const table = process.env.DYNAMODB_TABLE ?? "";
-  const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(process.env.DYNAMODB_ENDPOINT ?? "") && table.endsWith("-local");
-  if (table !== "CityUserTable-hybrid-test" && !local) throw new Error(`hybrid: refusing DYNAMODB_TABLE=${table || "unset"}`);
+  const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+\$/.test(process.env.DYNAMODB_ENDPOINT ?? "") && table.endsWith("-local");
+  const allowed = "$WANT_TABLE";
+  if (allowed ? table !== allowed : !local) throw new Error(\`hybrid: refusing DYNAMODB_TABLE=\${table || "unset"}\`);
 }
 GUARD
 sed -i '' 's#^export async function sendMessage(chatId: string, message: string) {#&\
@@ -96,13 +111,13 @@ grep -q 'refusing DYNAMODB_TABLE' $APP/app/_db/Client.ts && grep -q 'TELEGRAM_OF
 cp -cR ../../node_modules $APP/node_modules # APFS clone: no copy
 # The city-page renderer, bundled with this build's components (hybrid/bundle-renderer.mjs).
 node hybrid/bundle-renderer.mjs $APP $APP/app/_hybrid/render.generated.js
-if [[ "${TARGET:-local}" == test ]]; then
+if [[ "$TARGET" == test || "$TARGET" == prod ]]; then
   # Vercel's build output (.vercel/output), deployed with `vercel deploy --prebuilt`.
   # The link, its settings and its plain env; the hidden values (pulled as
   # placeholders) and the pull's OIDC token are dropped: the build reads the
   # table with the test key from this shell, the functions get theirs on Vercel.
   cp -R "$VERCEL_LINK/.vercel" $APP/
-  sed -i '' -E '/^(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|R2_SHIM_TOKEN|PURGE_TOKEN|ALERTS_SECRET|ADMIN_SECRET|VERCEL_OIDC_TOKEN)=/d' $APP/.vercel/.env.production.local
+  sed -i '' -E '/^(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|R2_SHIM_TOKEN|PURGE_TOKEN|ALERTS_SECRET|ADMIN_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID|TELEGRAM_FEEDBACK_CHAT_ID|VERCEL_OIDC_TOKEN)=/d' $APP/.vercel/.env.production.local
   (cd $APP && "${VERCEL:-vercel}" build --prod --yes)
 else
   (cd $APP && npx next build)

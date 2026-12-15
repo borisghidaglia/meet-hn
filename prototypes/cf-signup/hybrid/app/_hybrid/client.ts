@@ -59,3 +59,13 @@ export const getCity = async (cityId: string | undefined): Promise<City | undefi
   cityId ? ((await call<City | null>("/api/lookup", { kind: "city", cityId }).catch(() => null)) ?? undefined) : undefined;
 
 export const resolvePick = (pickId: string): Promise<FormCity | null> => call("/api/lookup", { kind: "pick", pickId });
+
+// The contact form (live app/_actions/sendFeedback.tsx): its fields as JSON.
+export const sendFeedback = async (_prev: unknown, formData: FormData): Promise<FormState> => {
+  try {
+    return await call("/api/feedback", Object.fromEntries([...formData.entries()].filter(([, v]) => typeof v === "string")));
+  } catch (e) {
+    if (e instanceof CallError && e.status === 429) return { success: false, message: TOO_MANY };
+    return { success: false, message: "meet.hn couldn't be reached. Please try again or email feedback@meet.hn." };
+  }
+};

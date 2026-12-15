@@ -17,9 +17,9 @@ const headers = () => ({
 
 export const reply = (data: unknown, status = 200) => Response.json(data, { status, headers: headers() });
 
-export async function readJson<T>(req: Request): Promise<T | null> {
+export async function readJson<T>(req: Request, max = MAX_BODY): Promise<T | null> {
   const text = await req.text();
-  if (text.length > MAX_BODY) return null;
+  if (text.length > max) return null;
   try {
     return JSON.parse(text) as T;
   } catch {

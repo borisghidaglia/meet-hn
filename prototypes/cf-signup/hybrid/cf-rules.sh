@@ -1,0 +1,98 @@
+#!/bin/bash
+# The zone's rules for the hybrid on meet.hn (the test's, on 0m.studio, made
+# for production: hybrid/TEST.md). Each phase's entrypoint is replaced whole,
+# so a re-run converges; rules only act on proxied hostnames, so on a zone
+# whose records are DNS-only (or a pending zone) nothing changes for visitors.
+#   - request transforms: a page's URL → its file on R2 (HTML, RSC navigation,
+#     RSC segment), as the test;
+#   - late transform: api.meet.hn gets the edge header Vercel's firewall wants;
+#   - response headers: vary on the RSC headers, Next's segment/stale headers;
+#   - cache: everything on meet.hn cached a year at the edge (purged on
+#     change), RSC answers a minute, 404s a minute, query string ignored;
+#   - rate limit: per IP and colo, 3 requests / 10 s on sign-up, delete, feedback;
+#   - SSL Full (strict), Always Use HTTPS.
+# Secrets from the environment, never printed:
+#   CF_TOKEN (zone rulesets and settings: edit), EDGE_HEADER_SECRET (as the
+#   Vercel firewall rule on meet-hn-api).
+#   hybrid/cf-rules.sh [--dry-run | --print (the rules, secret masked)]
+set -euo pipefail
+ZONE=${ZONE:-8562b588b351a213cfc802fd272f4d45} # meet.hn
+SITE=${SITE:-meet.hn}
+API=${API:-api.meet.hn}
+DRY=${1:-}
+[[ -n "${CF_TOKEN:-}" && ${#EDGE_HEADER_SECRET} -ge 32 ]] || { echo "set CF_TOKEN and EDGE_HEADER_SECRET (32+ characters)" >&2; exit 1; }
+
+# The pages the transforms and headers apply to.
+PAGES="(starts_with(http.request.uri.path, \"/city/\") or http.request.uri.path in {\"/feedback\" \"/delete\"})"
+ANSWERS="(starts_with(http.request.uri.path, \"/city/\") or http.request.uri.path in {\"/\" \"/feedback\" \"/delete\" \"/index.html\" \"/index.rsc\" \"/feedback.html\" \"/feedback.rsc\" \"/delete.html\" \"/delete.rsc\"} or starts_with(http.request.uri.path, \"/index.segments\") or starts_with(http.request.uri.path, \"/feedback.segments\") or starts_with(http.request.uri.path, \"/delete.segments\"))"
+RSC='any(http.request.headers["rsc"][*] eq "1")'
+SEG='any(http.request.headers["next-router-segment-prefetch"][*] ne "")'
+TREE='(starts_with(http.request.uri.path, "/city/") and any(http.request.headers["next-router-segment-prefetch"][*] eq "/_tree"))'
+H="http.host eq \"$SITE\""
+
+rules_for() {
+  case $1 in
+  http_request_transform) jq -n --arg h "$H" --arg p "$PAGES" --arg rsc "$RSC" --arg seg "$SEG" '[
+    {description: "meet.hn: page HTML", expression: "\($h) and \($p) and not \($rsc)", action: "rewrite",
+     action_parameters: {uri: {path: {expression: "concat(http.request.uri.path, \".html\")"}}}},
+    {description: "meet.hn: page navigation", expression: "\($h) and \($p) and \($rsc) and not \($seg)", action: "rewrite",
+     action_parameters: {uri: {path: {expression: "concat(http.request.uri.path, \".rsc\")"}}}},
+    {description: "meet.hn: page segment", expression: "\($h) and \($p) and \($rsc) and \($seg)", action: "rewrite",
+     action_parameters: {uri: {path: {expression: "concat(http.request.uri.path, \".segments\", http.request.headers[\"next-router-segment-prefetch\"][0], \".segment.rsc\")"}}}},
+    {description: "meet.hn: home HTML", expression: "\($h) and http.request.uri.path eq \"/\" and not \($rsc)", action: "rewrite",
+     action_parameters: {uri: {path: {value: "/index.html"}}}},
+    {description: "meet.hn: home navigation", expression: "\($h) and http.request.uri.path eq \"/\" and \($rsc) and not \($seg)", action: "rewrite",
+     action_parameters: {uri: {path: {value: "/index.rsc"}}}},
+    {description: "meet.hn: home segment", expression: "\($h) and http.request.uri.path eq \"/\" and \($rsc) and \($seg)", action: "rewrite",
+     action_parameters: {uri: {path: {expression: "concat(\"/index.segments\", http.request.headers[\"next-router-segment-prefetch\"][0], \".segment.rsc\")"}}}}
+  ]' ;;
+  http_request_late_transform) jq -n --arg api "$API" --arg s "$EDGE_HEADER_SECRET" '[
+    {description: "api.meet.hn: the edge header Vercel requires on the browser APIs", expression: "http.host eq \"\($api)\"", action: "rewrite",
+     action_parameters: {headers: {"x-meethn-edge": {operation: "set", value: $s}}}}
+  ]' ;;
+  http_response_headers_transform) jq -n --arg h "$H" --arg a "$ANSWERS" --arg rsc "$RSC" --arg seg "$SEG" --arg tree "$TREE" '[
+    {description: "meet.hn: pages vary on the RSC headers", expression: "\($h) and \($a)", action: "rewrite",
+     action_parameters: {headers: {vary: {operation: "set", value: "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch"}}}},
+    {description: "meet.hn: segment answers", expression: "\($h) and \($a) and \($rsc) and \($seg) and not \($tree)", action: "rewrite",
+     action_parameters: {headers: {"x-nextjs-postponed": {operation: "set", value: "2"}}}},
+    {description: "meet.hn: navigation answers", expression: "\($h) and \($a) and \($rsc) and (not \($seg) or \($tree))", action: "rewrite",
+     action_parameters: {headers: {"x-nextjs-stale-time": {operation: "set", value: "300"}}}}
+  ]' ;;
+  http_request_cache_settings) jq -n --arg h "$H" --arg rsc "$RSC" '[
+    {description: "meet.hn: cache everything, purged on change; query string ignored", expression: $h, action: "set_cache_settings",
+     action_parameters: {cache: true, browser_ttl: {mode: "respect_origin"}, cache_key: {custom_key: {query_string: {exclude: {all: true}}}},
+       edge_ttl: {mode: "override_origin", default: 31536000, status_code_ttl: [{status_code: 404, value: 60}]}}},
+    {description: "meet.hn: navigation and segment answers, not purged: one minute", expression: "\($h) and \($rsc)", action: "set_cache_settings",
+     action_parameters: {cache: true, edge_ttl: {mode: "override_origin", default: 60}}}
+  ]' ;;
+  http_ratelimit) jq -n --arg api "$API" '[
+    {description: "api.meet.hn: per-IP limit on sign-up, delete and feedback", action: "block",
+     expression: "(http.host eq \"\($api)\" and http.request.uri.path in {\"/api/sign-up\" \"/api/delete\" \"/api/feedback\"})",
+     ratelimit: {characteristics: ["ip.src", "cf.colo.id"], period: 10, requests_per_period: 3, mitigation_timeout: 10}}
+  ]' ;;
+  esac
+}
+
+cf() { # method path [body file]; the token on stdin, never on the command line
+  printf 'header = "Authorization: Bearer %s"\n' "$CF_TOKEN" | curl -sS -K - -X "$1" -H 'content-type: application/json' "https://api.cloudflare.com/client/v4$2" ${3:+--data-binary "@$3"}
+}
+
+fail=0
+for phase in http_request_transform http_request_late_transform http_response_headers_transform http_request_cache_settings http_ratelimit; do
+  body=$(mktemp); trap 'rm -f "$body"' EXIT
+  rules_for $phase | jq '{rules: .}' > "$body"
+  if [[ "$DRY" == --dry-run ]]; then echo "$phase: $(jq '.rules|length' "$body") rules (dry run)"; continue; fi
+  if [[ "$DRY" == --print ]]; then jq -c --arg p $phase '{phase: $p, rules: .rules}' "$body" | sed 's/"value":"'"$EDGE_HEADER_SECRET"'"/"value":"<edge secret>"/'; continue; fi
+  out=$(cf PUT "/zones/$ZONE/rulesets/phases/$phase/entrypoint" "$body")
+  if [[ "$(jq -r .success <<<"$out")" == true ]]; then echo "$phase: $(jq '.result.rules|length' <<<"$out") rules"
+  else echo "$phase: FAILED $(jq -c '[.errors[]?|{code,message}]' <<<"$out")" >&2; fail=1; fi
+  rm -f "$body"
+done
+for s in "ssl:strict" "always_use_https:on"; do
+  [[ "$DRY" == --dry-run || "$DRY" == --print ]] && { echo "setting ${s%%:*}=${s#*:} (dry run)"; continue; }
+  b=$(mktemp); jq -n --arg v "${s#*:}" '{value: $v}' > "$b"
+  out=$(cf PATCH "/zones/$ZONE/settings/${s%%:*}" "$b"); rm -f "$b"
+  if [[ "$(jq -r .success <<<"$out")" == true ]]; then echo "setting ${s%%:*}=$(jq -r .result.value <<<"$out")"
+  else echo "setting ${s%%:*}: FAILED $(jq -c '[.errors[]?|{code,message}]' <<<"$out")" >&2; fail=1; fi
+done
+exit $fail
