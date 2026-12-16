@@ -12,7 +12,7 @@ checked on Cloudflare or Vercel before it is relied on.
 |---|---|---|
 | Static site | R2 bucket on a custom domain, behind Cloudflare's cache and rules | Every page (a city page is 3 files), each city's data file, the map's two files, the build's JS and CSS. No Worker in the read path. |
 | API | Vercel Function: the live app built with `hybrid/app` added (`hybrid/build.sh`) | `POST /api/sign-up`, `/api/delete`, `/api/lookup` (the form's checks), `/api/alerts` (the alert window's end), `/api/admin` (a city rebuilt on demand). Nothing else: `proxy.ts` answers 404 to every other path. No cron. |
-| Writer | Cloudflare Worker (`src/edge.ts`, `wrangler.writer.toml`) | R2 with conditional writes for the function (`/__s3`), the alert window's alarm (a Durable Object), the admin's alert email (`send_email`). |
+| Writer | Cloudflare Worker (`src/edge.ts`, `wrangler.writer.toml`) | R2 with conditional writes for the function (`/__s3`), the alert window's alarm (a Durable Object), the admin's alert email (`send_email`). For the deploy only: the bucket's listing (`/__list`) and several files in one request (`/__batch`). |
 | Table | DynamoDB, the same table and schema as today, plus one index | New item kinds: `MARK` (a note: work a change still owes), `LIMIT` (per profile), `ALERT` (alerts waiting, and the window's state). New index `entityType-markedAt-index` (keys only, sparse: notes only). |
 
 The browser loads pages from R2 only. The form posts to the API as a
@@ -124,6 +124,22 @@ Steps, each runnable alone (`deploy.ts assets,map,data,pages,purge`):
 4. **pages:** every city page rendered from its data file with this build's template (its zoom from the counts read after the page's versions), each file `If-Match` the version read before the data, then the data file checked unchanged; otherwise that city is redone from the newer data. A city with members but no data file stops the deploy (never a stub over a real page).
 5. **purge:** the site's whole host purged from the CDN, which keeps pages a year and otherwise purges them one at a time on change (found on the test site: without it, a redeploy's pages wait for their next sign-up).
 
+**What a run asks of the writer** (`hybrid/deploySteps.ts`; every request is one Worker request, and the free plan's 100,000 a day are shared by all the account's Workers). Measured on the test site (1,008 cities, 906 with members; the deploy's last log line counts them by step), with the bucket's files the same afterwards:
+
+| Run | Before | Now |
+|---|---|---|
+| All steps after a new build (every page differs) | 9,965 | 736 |
+| All steps with `REFRESH=1`, nothing changed | 10,871 | 566 |
+
+- **Listings, not a HEAD per file.** `/__list` gives a page of keys with their ETag, size, content type and cache control (100 a page: a page costs 2 ms of the invocation's 10 ms of CPU on the free plan [measured]). The deploy lists one prefix per top folder and keeps only the keys it asked for, so its memory follows the site's files, not the bucket's.
+- **A file already as this run would write it is not written:** same bytes (R2's ETag is the MD5 of a file put in one piece [checked: all 6,581 files of the test bucket]), same content type, same cache control. Its upload date then stays the older one; nothing reads it (browsers revalidate on the ETag).
+- **Several files to a request.** `/__batch` carries up to 6 data files or page files (a file costs about 0.3 ms of CPU on the writer whatever its size; a batch of 6 measured 2 ms at the median and 7 at most, of the invocation's 10). Each file is still its own R2 call with its own condition and its own answer: a batch is not one step. A batch that fails is sent again file by file.
+- **The pages' order of reads is the same:** every page's versions (one listing) before any data file and before the counts; each write on the version listed. After the writes, one listing checks that each data file is still the version rendered from.
+- **The map's counts are read twice a run, not once per page:** after the page versions, and again after the writes. If they changed in between, every page whose zoom the new counts change is redone. A zoom publish in between changes the page's ETag, so the write is refused, as before.
+- **A city whose write was refused, or whose data or zoom moved, is redone alone** exactly as every city was done before (its three HEADs, its data file, the counts, three writes, the data file's HEAD), up to 6 tries in all, then the deploy fails with "not settled".
+- **`REFRESH=1` still writes every data file,** also one whose members are the same: `builtAt` is when the file was last checked against the table, and a publish rebuilds a file older than 30 days. Skipping would bring those rebuilds (a city-index query each) forward. `rev` is read by nothing: it only makes each version's ETag new. `map/base.json` and `map/counts.json` are written every run as before (three requests).
+- **The writer first.** `/__list` and `/__batch` are additions: an older deploy and the function (`/__s3` only) work unchanged on the new writer. This deploy on an older writer stops at its first listing ("the writer has no /__list").
+
 The function is deployed between steps 1 and 4. A sign-up during a deploy is never overwritten: its publish and the deploy both write on condition. An old warm instance may still render with the previous template for a while; its scripts are kept, so the page still works.
 
 Locally: 907 data files in 3 s, 1008 pages (907 rendered, 101 stubs) in 10 s.
@@ -147,7 +163,7 @@ read it and say "Too many tries, please wait a few seconds and try again."
 
 ## Tests
 
-- `hybrid/test/*.test.ts` (vitest, from the repo root): the data file's rules and the alert text. 20 tests.
+- `hybrid/test/*.test.ts` (vitest, from the repo root): the data file's rules, the alert text, and the deploy's data and pages steps on a fake store with R2's conditional writes (a publish landing at each point of a deploy is never overwritten; the counts read twice). 48 tests.
 - `scripts/check-ui.ts` (`WORKER=… SERVER=.hybrid-app/.next/server/app`): every rendered page against Next's own prerender. 901 of 907 identical; the other 6 differ only in where Next puts `<meta name="next-size-adjust">`, which Next itself varies between its prerenders.
 - `hybrid/scenarios-e2e.mjs` (local stack): join, the limit and an edit, a move into an empty city and a leave out of it (stub again), the zoom neighbour, 5 joins to one city at once, a missing data file, count drift, the floor, a crash left to the sweep, alert batching through the Durable Object alarm, the admin rebuild, no notes left. 14 scenarios, with a leave that moves a neighbour's zoom back (byte for byte) and a zoom note waiting for its source city.
 - `hybrid/ui-e2e.mjs`: "Almost there" after a second, the fallback message, a leave from `/delete`.

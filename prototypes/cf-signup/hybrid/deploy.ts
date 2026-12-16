@@ -32,6 +32,12 @@
 // the go-live deploy, so files written before it can't be stale.
 // DATA_CONCURRENCY (default 4; prod 2): city queries at once, so the live
 // app keeps most of the table's read cap during a deploy.
+// What a run asks of the writer (hybrid/deploySteps.ts has the rules): what
+// is there comes from listings (the writer's /__list: a page of keys with
+// their ETags, in place of a HEAD per file); a file already as this run would
+// write it is not written again; data files and pages travel several to a
+// request (/__batch), each still written on its own condition. The writer
+// must have both (src/edge.ts) before this runs.
 // The last line logged (also when a run fails) counts the requests sent to the writer, by step and
 // method (each is one Worker request; the free plan allows 100,000 a day,
 // shared by every Worker of the account).
@@ -41,6 +47,7 @@ import path from "node:path";
 
 import { baseFile, BASE, COUNTS, patchCounts, type CountsFile, type MapBase } from "./app/_hybrid/mapFiles.ts";
 import * as P from "./app/_hybrid/pages.ts";
+import { dataStep, listFor, pagesStep, pool, rounds, same, type Listed, type PutFile, type Store } from "./deploySteps.ts";
 
 const APP = ".hybrid-app";
 const SERVER = `${APP}/.next/server/app`;
@@ -90,7 +97,7 @@ process.on("exit", () => log({ step: "requests", writer: Object.values(sent).red
 async function fetch(url: string, init: RequestInit): Promise<Response> {
   for (let tries = 1; ; tries++) {
     if (url.startsWith(`${EDGE}/`)) {
-      const m = init.method ?? "GET";
+      const m = url.startsWith(`${EDGE}/__list`) ? "LIST" : url.startsWith(`${EDGE}/__batch`) ? "BATCH" : (init.method ?? "GET");
       (sent[step] ??= {})[m] = (sent[step]![m] ?? 0) + 1; // every attempt: a retry is a Worker request too
     }
     try {
@@ -114,13 +121,13 @@ async function get(key: string) {
   return { text: await r.text(), etag: r.headers.get("etag")! };
 }
 // etag: undefined = unconditional; null = only if missing; a string = only if still that version.
-async function put(key: string, body: string | Buffer, type: string, cache: string, etag?: string | null) {
-  for (let tries = 1; ; tries++) {
-    const cond: Record<string, string> = etag === undefined ? {} : etag === null ? { "if-none-match": "*" } : { "if-match": etag };
-    const r = await fetch(s3(key), { method: "PUT", headers: { ...auth, ...cond, "content-type": type, "x-cache-control": cache }, body });
+async function put(f: PutFile, from = 1) {
+  for (let tries = from; ; tries++) {
+    const cond: Record<string, string> = f.etag === undefined ? {} : f.etag === null ? { "if-none-match": "*" } : { "if-match": f.etag };
+    const r = await fetch(s3(f.key), { method: "PUT", headers: { ...auth, ...cond, "content-type": f.meta.contentType, "x-cache-control": f.meta.cacheControl }, body: f.body });
     if (r.status === 412) return false;
     if (r.ok) return true;
-    if (tries >= 4) throw new Error(`PUT ${key}: ${r.status}`);
+    if (tries >= 4) throw new Error(`PUT ${f.key}: ${r.status}`);
     await new Promise((res) => setTimeout(res, 500 * tries)); // a 429 (one write a second per key) or a network error
   }
 }
@@ -128,10 +135,84 @@ async function del(key: string) {
   const r = await fetch(s3(key), { method: "DELETE", headers: auth });
   if (!r.ok && r.status !== 404) throw new Error(`DELETE ${key}: ${r.status}`);
 }
-const pool = async <T>(items: T[], n: number, fn: (t: T) => Promise<unknown>) => {
-  let i = 0;
-  await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) await fn(items[i++]!); }));
+// One listing in place of a HEAD per file: every key under the prefix, with
+// its ETag, size, content type and cache control, page after page.
+async function list(prefix: string, delimiter: string | undefined, each: (o: Listed) => void) {
+  let cursor: string | undefined;
+  do {
+    const q = new URLSearchParams({ prefix, ...(delimiter ? { delimiter } : {}), ...(cursor ? { cursor } : {}) });
+    const r = await fetch(`${EDGE}/__list?${q}`, { headers: auth });
+    if (r.status === 404) throw new Error("the writer has no /__list: deploy the writer (src/edge.ts) before running this deploy");
+    if (!r.ok) throw new Error(`LIST ${prefix}: ${r.status}`);
+    const page = (await r.json()) as { objects: Listed[]; cursor?: string };
+    page.objects.forEach(each);
+    cursor = page.cursor;
+  } while (cursor);
+}
+// Several files in one request (src/edge.ts /__batch: 4 bytes of length, the
+// JSON, the files' bytes). Each file keeps its own condition and gets its own
+// answer. 6 files a batch: on the writer a file costs about 0.3 ms of CPU,
+// and the free plan gives an invocation 10 ms (measured on the test writer
+// with 8 files: 2 ms at the median, 6 at the 99th percentile, one batch in
+// 292 at 10). A file too large for a batch goes alone.
+// A batch that fails whole, or a file whose answer is neither done nor
+// refused, is sent again file by file, with the single request's own retries:
+// a write that had landed answers 412 then, as a repeated single PUT does.
+const BATCH_OPS = 6;
+const BATCH_BYTES = 4 * 1024 * 1024;
+type BatchResult = { status: number; etag?: string; size?: number };
+async function batch(ops: object[], bodies: Uint8Array[]): Promise<{ results: BatchResult[]; rest: Buffer } | null> {
+  const json = Buffer.from(JSON.stringify({ ops }));
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(json.length);
+  const r = await fetch(`${EDGE}/__batch`, { method: "POST", headers: { ...auth, "content-type": "application/octet-stream" }, body: Buffer.concat([len, json, ...bodies]) });
+  if (!r.ok) return null;
+  const buf = Buffer.from(await r.arrayBuffer());
+  const n = buf.readUInt32BE(0);
+  const { results } = JSON.parse(buf.subarray(4, 4 + n).toString()) as { results: BatchResult[] };
+  if (results.length !== ops.length) return null;
+  return { results, rest: buf.subarray(4 + n) };
+}
+const batches = <T>(items: T[], size: (t: T) => number) => {
+  const out: T[][] = [];
+  let bytes = 0;
+  for (const it of items) {
+    const last = out[out.length - 1];
+    if (!last || last.length >= BATCH_OPS || bytes + size(it) > BATCH_BYTES) (out.push([it]), (bytes = size(it)));
+    else (last.push(it), (bytes += size(it)));
+  }
+  return out;
 };
+async function putMany(files: PutFile[]): Promise<boolean[]> {
+  const out = new Map<PutFile, boolean>();
+  const bytes = new Map(files.map((f) => [f, typeof f.body === "string" ? Buffer.from(f.body) : f.body]));
+  await pool(batches(files, (f) => bytes.get(f)!.byteLength), 4, async (group) => {
+    const alone = group.length === 1; // one file: the single request is the same thing
+    const res = alone ? null : await batch(group.map((f) => ({
+      op: "put", key: f.key, size: bytes.get(f)!.byteLength, contentType: f.meta.contentType, cacheControl: f.meta.cacheControl,
+      ...(f.etag === undefined ? {} : f.etag === null ? { ifNoneMatch: true } : { ifMatch: f.etag }),
+    })), group.map((f) => bytes.get(f)!));
+    for (const [i, f] of group.entries()) {
+      const status = res?.results[i]!.status;
+      out.set(f, status === 200 ? true : status === 412 ? false : await put(f, alone ? 1 : 2));
+    }
+  });
+  return files.map((f) => out.get(f)!);
+}
+async function getMany(files: { key: string; size: number }[]) {
+  const out = new Map<string, { text: string; etag: string } | null>();
+  await pool(batches(files, (f) => f.size), 4, async (group) => {
+    const res = group.length === 1 ? null : await batch(group.map((f) => ({ op: "get", key: f.key })), []);
+    let at = 0;
+    for (const [i, f] of group.entries()) {
+      const a = res?.results[i];
+      if (a?.status === 200 && a.etag && a.size !== undefined) out.set(f.key, { text: res!.rest.subarray(at, (at += a.size)).toString(), etag: a.etag });
+      else out.set(f.key, a?.status === 404 ? null : await get(f.key));
+    }
+  });
+  return out;
+}
+const store: Store = { list, head, get, getMany, put, putMany, del };
 
 // --- the table ---
 const require = createRequire(path.resolve("../../package.json"));
@@ -185,17 +266,26 @@ if (STEPS.has("assets")) {
     pages.push({ key: `${p}.rsc`, file: `${src}.rsc`, type: TYPES[".rsc"]!, cache: P.RSC.cacheControl });
     for (const f of walk(`${src}.segments`)) pages.push({ key: `${p}.segments/${path.relative(`${src}.segments`, f)}`, file: f, type: TYPES[".rsc"]!, cache: P.RSC.cacheControl });
   }
-  const up = (u: Up) => put(u.key, u.body ?? fs.readFileSync(u.file!), u.type, u.cache);
-  await pool(assets, 24, up); // the scripts before any page that loads them
-  await pool(pages, 24, up);
-  log({ step: "assets", files: assets.length, pages: pages.length, build: BUILD });
+  // Only the files that aren't there already as this build has them (one
+  // listing per folder). As before, unconditional: nothing else writes these.
+  const there = await listFor(store, [...assets, ...pages].map((u) => u.key));
+  let written = 0;
+  const up = (ups: Up[]) => pool(rounds(ups, 30), 4, async (round) => {
+    const files = round.map((u) => ({ key: u.key, body: u.body ?? fs.readFileSync(u.file!), meta: { contentType: u.type, cacheControl: u.cache } }));
+    const changed = files.filter((f) => !same(there.get(f.key), f));
+    written += changed.length;
+    await putMany(changed);
+  });
+  await up(assets); // the scripts before any page that loads them
+  await up(pages);
+  log({ step: "assets", files: assets.length, pages: pages.length, written, build: BUILD });
 }
 
 // --- 2. the map files ---
 const cities: any[] = await query({ KeyConditionExpression: "entityType = :c", ExpressionAttributeValues: { ":c": "CITY" } });
 if (STEPS.has("map")) {
   step = "map";
-  await put(BASE, JSON.stringify(baseFile(cities)), "application/json", P.JSON_FILE.cacheControl);
+  await put({ key: BASE, body: JSON.stringify(baseFile(cities)), meta: P.JSON_FILE });
   for (let tries = 1; ; tries++) {
     const cur = await head(COUNTS); // first: the counts are read after it
     // Strongly consistent, so a count a publish just wrote isn't read as before it.
@@ -203,7 +293,7 @@ if (STEPS.has("map")) {
     // Pages created since the base was read go in `added`, as a publish would.
     const inBase = new Set(baseFile(cities).places.map((p) => p.id));
     const next = patchCounts({ updatedAt: 0, counts: {}, added: [] }, (id) => inBase.has(id), fresh);
-    if (await put(COUNTS, JSON.stringify(next), "application/json", P.JSON_FILE.cacheControl, cur)) break;
+    if (await put({ key: COUNTS, body: JSON.stringify(next), meta: P.JSON_FILE, etag: cur })) break;
     if (tries >= 10) throw new Error("counts: not settled");
   }
   log({ step: "map", places: cities.length });
@@ -218,81 +308,38 @@ const DATA_CONCURRENCY = Number(process.env.DATA_CONCURRENCY || (PROD ? 2 : 4));
 if (!Number.isInteger(DATA_CONCURRENCY) || DATA_CONCURRENCY < 1) throw new Error(`DATA_CONCURRENCY must be a whole number from 1: ${process.env.DATA_CONCURRENCY}`);
 if (STEPS.has("data")) {
   step = "data";
-  let made = 0, had = 0, refreshed = 0, confirmedRows = 0;
-  await pool(cities, DATA_CONCURRENCY, async (c) => {
-    // REFRESH reads the file itself: it is what the index is checked against.
-    const cur = REFRESH ? await get(P.membersKey(c.id)) : null;
-    const etag = REFRESH ? (cur?.etag ?? null) : await head(P.membersKey(c.id));
-    if (!REFRESH && (etag || (c.hackers ?? 0) === 0)) return void (etag && had++);
-    if (REFRESH && !etag && (c.hackers ?? 0) === 0) return; // an empty city with no file: nothing to refresh
-    const rows = (await query({ IndexName: "cityId-updatedAt-index", KeyConditionExpression: "cityId = :c", ExpressionAttributeValues: { ":c": c.id } })).map(toRow);
-    // The index lags the table: where it and the file disagree (a sign-up or
-    // delete the file has and the index not yet, or the reverse), the user's
-    // own row, read strongly, decides, as a publish does (app/_hybrid/publish.ts).
-    const confirmed = new Map<string, P.Row | null>();
-    if (cur) {
-      const names = P.toConfirm(rows, (JSON.parse(cur.text) as P.MembersFile).members);
-      for (const u of names) {
-        const r = await db.send(new GetCommand({ TableName: DYNAMODB_TABLE, Key: { entityType: "USER", entityId: u }, ConsistentRead: true }));
-        confirmed.set(u, r.Item ? toRow(r.Item) : null);
-      }
-      confirmedRows += names.length;
-    }
-    const file: P.MembersFile = { v: 1, cityId: c.id, builtAt: Date.now(), rev: crypto.randomUUID(), members: P.rebuilt(c.id, rows, confirmed, lib.parseAbout) };
-    // Missing: only if still missing. REFRESH: only if still the version read.
-    if (await put(P.membersKey(c.id), JSON.stringify(file), "application/json", P.JSON_FILE.cacheControl, etag ?? null)) etag ? refreshed++ : made++;
-    else had++; // a publish wrote it meanwhile: its version is newer
+  const out = await dataStep(store, cities, {
+    refresh: REFRESH, concurrency: DATA_CONCURRENCY, parseAbout: lib.parseAbout,
+    rows: async (cityId) => (await query({ IndexName: "cityId-updatedAt-index", KeyConditionExpression: "cityId = :c", ExpressionAttributeValues: { ":c": cityId } })).map(toRow),
+    userRow: async (u) => {
+      const r = await db.send(new GetCommand({ TableName: DYNAMODB_TABLE, Key: { entityType: "USER", entityId: u }, ConsistentRead: true }));
+      return r.Item ? toRow(r.Item) : null;
+    },
   });
-  log({ step: "data", made, refreshed, had, refresh: REFRESH, confirmedRows });
+  log({ step: "data", ...out, refresh: REFRESH });
 }
 
 // --- 4. every city page, from its data file ---
 if (STEPS.has("pages")) {
   step = "pages";
   const r = lib.createRenderer(template);
-  let rendered = 0, stubs = 0, redone = 0;
-  const noData: string[] = [];
-  await pool(cities, 16, async (c) => {
-    const urlPath = lib.cityPath(c);
-    const keys = P.pageKeys(urlPath);
-    const geo = lib.cityGeo(c);
-    for (let tries = 1; tries <= 6; tries++) {
-      if (tries > 1) await new Promise((res) => setTimeout(res, 300 * tries + Math.random() * 300));
-      const [eHtml, eRsc, eTree] = await Promise.all([head(keys.html), head(keys.rsc), head(keys.tree)]);
-      const file = await get(P.membersKey(c.id));
-      // A city with members and no data file: never a stub over its page (the "data" step makes the file).
-      if (!file && (c.hackers ?? 0) > 0) return void noData.push(c.id);
-      const members = file ? (JSON.parse(file.text) as P.MembersFile).members : [];
-      // After the page's versions, as a publish reads them: a neighbour's
-      // publish that changed this page's zoom since is either seen here or
-      // refuses the writes below.
-      const settled = async () => !file || (await head(P.membersKey(c.id))) === file.etag;
-      if (!members.length) {
-        // As publish.ts: the stub first, on its version; then the other two
-        // files; if the stub was replaced meanwhile, start again.
-        if (!(await put(keys.html, P.stubHtml(P.mapAt(geo)), P.HTML.contentType, P.HTML.cacheControl, eHtml))) { redone++; continue; }
-        const stub = await head(keys.html);
-        await Promise.all([eRsc ? del(keys.rsc) : null, eTree ? del(keys.tree) : null]);
-        if ((await head(keys.html)) !== stub || !(await settled())) { redone++; continue; }
-        return void stubs++;
-      }
-      const counts = JSON.parse((await get(COUNTS))?.text ?? '{"counts":{},"added":[]}') as CountsFile;
-      const zoom = geo ? lib.placeZoom(geo, lib.mapPlaces(P.mapList(base, counts))) : undefined;
+  const { noData, ...out } = await pagesStep(store, cities, {
+    cityPath: lib.cityPath,
+    cityGeo: lib.cityGeo,
+    zoomWith: (counts: CountsFile) => {
+      const places = lib.mapPlaces(P.mapList(base, counts));
+      return (geo) => lib.placeZoom(geo, places);
+    },
+    page: (c, members, geo, zoom) => {
+      const urlPath = lib.cityPath(c);
       const html = r.renderCityPage({ ...c, hackers: members.length, lat: geo?.lat ?? 0, lon: geo?.lon ?? 0, ...(zoom === undefined ? {} : { zoom }) }, members);
       const rsc = lib.flightOf(html);
       if (rsc === null) throw new Error(`render ${urlPath}: no flight in the HTML`);
-      const ok = await Promise.all([
-        put(keys.rsc, rsc, P.RSC.contentType, P.RSC.cacheControl, eRsc),
-        put(keys.tree, r.routeTree(urlPath), P.RSC.contentType, P.RSC.cacheControl, eTree),
-        put(keys.html, html, P.HTML.contentType, P.HTML.cacheControl, eHtml),
-      ]);
-      if (ok.includes(false) || !(await settled())) { redone++; continue; } // a publish got there first: redo from its data
-      return void rendered++;
-    }
-    throw new Error(`${urlPath}: not settled`);
+      return { html, rsc, tree: r.routeTree(urlPath) };
+    },
   });
   if (noData.length) throw new Error(`no data file for ${noData.length} cities with members (run the "data" step): ${noData.slice(0, 5).join(", ")}`);
-  log({ step: "pages", rendered, stubs, redone });
+  log({ step: "pages", ...out });
 }
 
 if (STEPS.has("purge")) {
