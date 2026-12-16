@@ -32,6 +32,9 @@
 // the go-live deploy, so files written before it can't be stale.
 // DATA_CONCURRENCY (default 4; prod 2): city queries at once, so the live
 // app keeps most of the table's read cap during a deploy.
+// The last line logged (also when a run fails) counts the requests sent to the writer, by step and
+// method (each is one Worker request; the free plan allows 100,000 a day,
+// shared by every Worker of the account).
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -80,8 +83,16 @@ const auth = { authorization: `Bearer ${TOKEN}` };
 // A dropped connection (seen: ECONNRESET mid-deploy) is retried, as the
 // writer's answers are: every request here is safe to repeat (a conditional
 // PUT that landed answers 412 the second time, which counts as "someone else").
+let step = "start";
+const sent: Record<string, Record<string, number>> = {};
+// At exit, so a run that fails says what it sent too.
+process.on("exit", () => log({ step: "requests", writer: Object.values(sent).reduce((n, m) => n + Object.values(m).reduce((a, b) => a + b, 0), 0), ...sent }));
 async function fetch(url: string, init: RequestInit): Promise<Response> {
   for (let tries = 1; ; tries++) {
+    if (url.startsWith(`${EDGE}/`)) {
+      const m = init.method ?? "GET";
+      (sent[step] ??= {})[m] = (sent[step]![m] ?? 0) + 1; // every attempt: a retry is a Worker request too
+    }
     try {
       return await globalThis.fetch(url, init);
     } catch (e) {
@@ -150,6 +161,7 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 const typeOf = (f: string) => TYPES[path.extname(f)] ?? "application/octet-stream";
 if (STEPS.has("assets")) {
+  step = "assets";
   type Up = { key: string; file?: string; body?: string; type: string; cache: string };
   const assets: Up[] = [];
   for (const f of walk(`${APP}/.next/static`)) assets.push({ key: `_next/static/${path.relative(`${APP}/.next/static`, f)}`, file: f, type: typeOf(f), cache: IMMUTABLE });
@@ -182,6 +194,7 @@ if (STEPS.has("assets")) {
 // --- 2. the map files ---
 const cities: any[] = await query({ KeyConditionExpression: "entityType = :c", ExpressionAttributeValues: { ":c": "CITY" } });
 if (STEPS.has("map")) {
+  step = "map";
   await put(BASE, JSON.stringify(baseFile(cities)), "application/json", P.JSON_FILE.cacheControl);
   for (let tries = 1; ; tries++) {
     const cur = await head(COUNTS); // first: the counts are read after it
@@ -195,6 +208,7 @@ if (STEPS.has("map")) {
   }
   log({ step: "map", places: cities.length });
 }
+step = "base";
 const base = JSON.parse((await get(BASE))!.text) as { places: MapBase[] };
 
 // --- 3. data files for the cities that have none ---
@@ -203,6 +217,7 @@ const REFRESH = process.env.REFRESH === "1";
 const DATA_CONCURRENCY = Number(process.env.DATA_CONCURRENCY || (PROD ? 2 : 4));
 if (!Number.isInteger(DATA_CONCURRENCY) || DATA_CONCURRENCY < 1) throw new Error(`DATA_CONCURRENCY must be a whole number from 1: ${process.env.DATA_CONCURRENCY}`);
 if (STEPS.has("data")) {
+  step = "data";
   let made = 0, had = 0, refreshed = 0, confirmedRows = 0;
   await pool(cities, DATA_CONCURRENCY, async (c) => {
     // REFRESH reads the file itself: it is what the index is checked against.
@@ -233,6 +248,7 @@ if (STEPS.has("data")) {
 
 // --- 4. every city page, from its data file ---
 if (STEPS.has("pages")) {
+  step = "pages";
   const r = lib.createRenderer(template);
   let rendered = 0, stubs = 0, redone = 0;
   const noData: string[] = [];
@@ -280,6 +296,7 @@ if (STEPS.has("pages")) {
 }
 
 if (STEPS.has("purge")) {
+  step = "purge";
   const { PURGE_API, PURGE_TOKEN, SITE_HOST } = process.env;
   if (!PURGE_API?.startsWith("https://api.cloudflare.com/")) log({ step: "purge", skipped: "no Cloudflare in front (local)" });
   else {
