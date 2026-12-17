@@ -25,7 +25,8 @@
 // steps: "assets,map,data,pages,purge" (default: all). The test (hybrid/TEST.md):
 // TARGET=test, the test table copy with the test user's key, EDGE the test's
 // writer Worker; robots.txt disallows all. Production: TARGET=prod, the live
-// table, EDGE the production writer (wrangler.writer.prod.toml), SITE_HOST
+// table, EDGE the production writer (wrangler.writer.prod.toml), its URL kept out of the repo
+// (PROD_WRITER_URL in .env: each request counts toward the daily limit), SITE_HOST
 // meet.hn; the build's own robots.txt.
 // REFRESH=1: the "data" step rebuilds every city's data file from the table
 // (each on condition it is still the version read), not only missing ones:
@@ -60,10 +61,10 @@ const PROD = process.env.TARGET === "prod";
 const LIVE_TABLE = "CityUserTable-prod-2024-09-21-1-restored-2024-10-8";
 if (PROD) {
   if (DYNAMODB_TABLE !== LIVE_TABLE || DYNAMODB_ENDPOINT || !process.env.AWS_ACCESS_KEY_ID) throw new Error("TARGET=prod: the live table, with its key");
-  if (EDGE !== "https://meethn-writer.<subdomain>.workers.dev" || TOKEN.length < 32) throw new Error("TARGET=prod: EDGE must be the production writer, with its token");
+  if (!process.env.PROD_WRITER_URL || EDGE !== process.env.PROD_WRITER_URL || TOKEN.length < 32) throw new Error("TARGET=prod: EDGE must be the production writer (PROD_WRITER_URL, in .env), with its token");
 } else if (TEST) {
   if (DYNAMODB_TABLE !== "CityUserTable-hybrid-test" || DYNAMODB_ENDPOINT || !process.env.AWS_ACCESS_KEY_ID) throw new Error("TARGET=test: the test table copy only, with the test user's key");
-  if (EDGE !== "https://meethn-test-writer.<subdomain>.workers.dev" || TOKEN.length < 32) throw new Error("TARGET=test: EDGE must be the test's writer, with its token");
+  if (!process.env.TEST_WRITER_URL || EDGE !== process.env.TEST_WRITER_URL || TOKEN.length < 32) throw new Error("TARGET=test: EDGE must be the test's writer (TEST_WRITER_URL), with its token");
 } else {
   if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(DYNAMODB_ENDPOINT) || !DYNAMODB_TABLE.endsWith("-local") || /prod|analysis/i.test(DYNAMODB_TABLE))
     throw new Error("set DYNAMODB_ENDPOINT to a local DynamoDB and DYNAMODB_TABLE to a local copy");

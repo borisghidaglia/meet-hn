@@ -53,7 +53,7 @@ TURNSTILE_SECRET_KEY), Email Routing's catch-all destination (pre-added).
   writer's ALERT_TO, itself a verified destination).
 - **Check:** from another account, a mail to `hi@meet.hn` and one to a made-up
   address (`zz-test-<anything>@meet.hn`) both arrive. The alert path (the writer sends from alerts@meet.hn to ALERT_TO):
-  `printf 'header = "authorization: Bearer %s"\n' "$PROD_R2_SHIM_TOKEN" | curl -sS -K - -X POST https://meethn-writer.<subdomain>.workers.dev/__email -d '{"subject":"meet.hn alert test","text":"test"}'` arrives.
+  `printf 'header = "authorization: Bearer %s"\n' "$PROD_R2_SHIM_TOKEN" | curl -sS -K - -X POST "$PROD_WRITER_URL/__email" -d '{"subject":"meet.hn alert test","text":"test"}'` arrives.
   Done 2026-12-15 by API: Cloudflare refuses to enable while a non-Cloudflare MX
   exists, so the MX was deleted first, then `POST /zones/$Z/email/routing/dns`
   with `{}` (a name is only for subdomains), then `PUT …/email/routing/rules/catch_all`.
@@ -100,7 +100,7 @@ TURNSTILE_SECRET_KEY), Email Routing's catch-all destination (pre-added).
 - **Do:**
   1. `TARGET=prod DYNAMODB_TABLE=$LIVE NEXT_PUBLIC_SIGNUP_API=https://api.meet.hn NEXT_PUBLIC_TURNSTILE_SITE_KEY=$TURNSTILE_SITE_KEY VERCEL_LINK=<folder linked to meet-hn-api, after vercel pull> hybrid/build.sh`
      (new cities since the last build get into sitemap.xml and places.json).
-  2. `TARGET=prod DYNAMODB_TABLE=$LIVE EDGE=https://meethn-writer.<subdomain>.workers.dev SHIM_TOKEN=$PROD_R2_SHIM_TOKEN node --experimental-strip-types --no-warnings hybrid/deploy.ts assets`
+  2. `TARGET=prod DYNAMODB_TABLE=$LIVE EDGE=$PROD_WRITER_URL SHIM_TOKEN=$PROD_R2_SHIM_TOKEN node --experimental-strip-types --no-warnings hybrid/deploy.ts assets`
   3. `cd .hybrid-app && $V deploy --prebuilt --prod --archive=tgz` (to meet-hn-api: the function reads the template step 2 put).
   4. `REFRESH=1 TARGET=prod … hybrid/deploy.ts map,data,pages` (same env as 2).
 - **Check:** each step logs without error; `data` shows `refreshed` + `made`
