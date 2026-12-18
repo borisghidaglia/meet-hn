@@ -1,8 +1,7 @@
 // The city-page renderer (src/ui/render.ts) as one plain ES module for the
 // sign-up function: the live page's JSX (src/ui/CityView.tsx) and the app's
 // own components from the build being made (`@/` → that build), the client
-// components as references to its modules (src/ui/client/, as
-// wrangler.toml's aliases). It has no template: each build's comes from R2 at
+// components as references to its modules (src/ui/client/). It has no template: each build's comes from R2 at
 // run time (app/_hybrid/render.ts), so the bundle never depends on the build.
 //   node hybrid/bundle-renderer.mjs <app dir> <out file>
 import fs from "node:fs";

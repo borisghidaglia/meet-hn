@@ -3,7 +3,8 @@
 // head, the router's rows) come from one prerendered page (template.json, by
 // scripts/ui-assets.ts); the page's own part is the live page's JSX
 // (CityView.tsx) with the live components, rendered by tree.ts.
-// scripts/check-ui.ts compares the result with Next's for every page.
+// It was checked equal to Next's for every page by the old prototype's
+// scripts/check-ui.ts (git show ec5bd2c:prototypes/cf-signup/scripts/check-ui.ts).
 import { createElement } from "react";
 import { decode } from "he";
 

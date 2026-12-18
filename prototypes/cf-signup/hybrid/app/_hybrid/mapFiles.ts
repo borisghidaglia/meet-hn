@@ -1,5 +1,4 @@
-// The map's two files on R2, as the Cloudflare prototype has them (src/rows.ts,
-// next/MapFromFiles.tsx reads them):
+// The map's two files on R2 (next/MapFromFiles.tsx reads them):
 //   map/base.json   every page's name and spot: written by the deploy only
 //   map/counts.json the count of each place with members, and the pages
 //                   created since the deploy: the only map file a sign-up changes

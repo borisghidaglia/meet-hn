@@ -1,6 +1,6 @@
 // The city page's markup: app/(not-root)/city/[id]/[[...name]]/page.tsx
 // (27e800f), its JSX unchanged, fed the page and its users instead of reading
-// them (src/ui/page.ts renders it, with the live components it imports).
+// them (src/ui/render.ts renders it, with the live components it imports).
 import { Fragment, Suspense } from "react";
 import { QuestionMarkCircledIcon } from "@radix-ui/react-icons";
 

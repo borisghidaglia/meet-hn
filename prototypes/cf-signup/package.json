@@ -3,14 +3,6 @@
   "private": true,
   "type": "module",
   "description": "Local-only prototype of the all-Cloudflare sign-up Worker, to measure its CPU time. Never deployed.",
-  "scripts": {
-    "seed": "node --experimental-strip-types --no-warnings scripts/seed.ts",
-    "dev": "wrangler dev --local --port 8787 --inspector-port 9229",
-    "measure": "node --experimental-strip-types --no-warnings scripts/measure.ts",
-    "seed-live": "node --experimental-strip-types --no-warnings scripts/seed-live.ts",
-    "measure-live": "node --experimental-strip-types --no-warnings scripts/measure-live.ts",
-    "bench-live": "node --experimental-strip-types --no-warnings scripts/bench-live.ts"
-  },
   "devDependencies": {
     "wrangler": "4.156.0"
   },

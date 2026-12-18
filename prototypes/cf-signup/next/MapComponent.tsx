@@ -3,10 +3,10 @@ import { preload } from "react-dom";
 import MapFromFiles from "./MapFromFiles";
 import { MapPreview } from "./MapPreview";
 
-// Prototype only (scripts/build-ui.sh puts it in place of the live
-// components/MapComponent.tsx): the same map pane, but the markers come from
-// the map files (src/rows.ts) instead of every page's response, so a sign-up
-// rewrites one small file rather than every page.
+// hybrid/build.sh puts it in place of the app's components/MapComponent.tsx:
+// the same map pane, but the markers come from the map files
+// (hybrid/app/_hybrid/mapFiles.ts) instead of every page's response, so a
+// sign-up rewrites one small file rather than every page.
 export default function MapComponent() {
   preload("/map/base.json", { as: "fetch", crossOrigin: "anonymous" });
   preload("/map/counts.json", { as: "fetch", crossOrigin: "anonymous" });

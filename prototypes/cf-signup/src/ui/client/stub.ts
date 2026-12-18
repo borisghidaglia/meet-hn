@@ -1,6 +1,6 @@
-// Client components, seen from the prototype's server render: a reference to
-// the module in the Next build (template.json) and the HTML its server render
-// gives for a prerendered page (as in Next's own output: scripts/check-ui.ts).
+// Client components, seen from our server render: a reference to the module
+// in the Next build (the template) and the HTML its server render gives for a
+// prerendered page, as in Next's own output.
 import { CLIENT, escapeHtml, type ClientStub, type Renderer } from "../tree.ts";
 
 export const stub = (name: string, html: (props: any, r: Renderer) => string): any => ({ [CLIENT]: name, html }) satisfies ClientStub;

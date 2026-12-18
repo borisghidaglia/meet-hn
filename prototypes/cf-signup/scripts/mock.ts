@@ -1,11 +1,11 @@
-// Local stand-in for the two outside services the Worker calls:
+// Local stand-in for the outside services the sign-up calls (hybrid/signup-e2e.mjs):
 //   GET  /v0/user/<name>.json   the HN API (abouts registered via POST /__hn)
 //   POST /purge                 Cloudflare's purge API (counts the URLs and prefixes)
 //   GET  /nominatim/lookup, /nominatim/reverse   Nominatim (results registered
 //                               via POST /__osm {key, result} and /__reverse {lat, lon, result})
 //   POST /telegram/sendMessage  the Telegram bot API
 //   POST /lists                 Cloudflare's Bulk Redirects list items API
-// Their wait time is network, not the Worker's CPU, so a mock is enough.
+// Their wait time is network, not our CPU, so a mock is enough.
 
 import http from "node:http";
 

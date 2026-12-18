@@ -3,8 +3,8 @@
 // router reads) and the HTML React's server renderer writes from it. Server
 // components (plain functions) are called; client components are the stubs in
 // src/ui/client/, each a reference to the build's module plus the HTML its
-// server render gives (scripts/check-ui.ts compares the result with Next's
-// own output for every page).
+// server render gives (equal to Next's own output for every page: see
+// src/ui/render.ts).
 
 export const CLIENT = Symbol.for("meet-hn.proto.client");
 export type ClientStub = {

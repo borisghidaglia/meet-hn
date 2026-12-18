@@ -1,6 +1,6 @@
 // A reader for React's RSC ("flight") payload, as Next writes it in a page's
-// .rsc file and in its HTML's self.__next_f scripts. For the checks only
-// (scripts/check-ui.ts): rows parsed, references resolved into one tree.
+// .rsc file and in its HTML's self.__next_f scripts: rows parsed, references
+// resolved into one tree (scripts/ui-assets.ts reads the template with it).
 export type Rows = { rows: Map<string, unknown>; hints: string[]; raw: Map<string, string> };
 
 export function parseFlight(text: string): Rows {
