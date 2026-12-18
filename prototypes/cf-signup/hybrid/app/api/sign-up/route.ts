@@ -53,7 +53,8 @@ export async function POST(req: Request) {
   after(maybeSweep);
 
   const body = await readJson<{ username?: unknown; formCity?: FormCity }>(req);
-  const username = body?.username;
+  // HN usernames have no spaces; a phone keyboard often adds one after the name.
+  const username = typeof body?.username === "string" ? body.username.trim() : body?.username;
   if (typeof username !== "string" || username === "") return fail("Username field is missing.");
   const formCity = body?.formCity;
   if (!formCity || typeof formCity !== "object" || typeof (formCity.pickId ?? formCity.id) !== "string") return fail("City not found.");

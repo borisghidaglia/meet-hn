@@ -68,6 +68,17 @@ for f in components/SignUpForm.tsx components/MoveHere.tsx components/PlaceSignU
   sed -i '' -E 's#"@/app/_actions/(addUser|deleteUser|getCity|getUser|resolvePick|sendFeedback)"#"@/app/_hybrid/client"#' $APP/$f
   ! grep -q '@/app/_actions/' $APP/$f || { echo "$f still imports a server action" >&2; exit 1; }
 done
+# Only a few city pages prerendered: the template and its client modules come
+# from them (scripts/ui-assets.ts checks every client is there), and the deploy
+# renders every page from its data file. A full prerender reads every city from
+# the live table at once and takes the table's read cap from the sign-ups.
+# HYBRID_PRERENDER=all: every page; or a list of ids (the first, the template's).
+PRERENDER=${HYBRID_PRERENDER:-N11212641962,R7902476,R62422,R175342,R71525,R62428}
+if [[ "$PRERENDER" != all ]]; then
+  PAGE="$APP/app/(not-root)/city/[id]/[[...name]]/page.tsx"
+  sed -i '' "s#^  return cities.map((city) => ({#  return cities.filter((city) => \"$PRERENDER\".split(\",\").includes(city.id)).map((city) => ({#" "$PAGE"
+  grep -q '  return cities.filter((city) => "' "$PAGE" || { echo "page.tsx: the prerender list wasn't patched in" >&2; exit 1; }
+fi
 # "Almost there…" once a sign-up has been pending a second (components/SlowNote.tsx).
 sed -i '' 's#^      {formState \&\& Object.keys(formState).length > 0 \&\& (#      <SlowNote />\
 &#' $APP/components/SignUpForm.tsx

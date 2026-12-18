@@ -36,7 +36,7 @@ const answer = (success: boolean, message: string, extra: Record<string, unknown
 export async function POST(req: Request) {
   after(maybeSweep);
   const body = await readJson<{ username?: unknown }>(req);
-  const typed = body?.username;
+  const typed = typeof body?.username === "string" ? body.username.trim() : body?.username; // as /api/sign-up
   if (typeof typed !== "string" || typed === "" || typed.length > 200) return answer(false, "Can't remove your account if you don't give me your username 😢", {}, 400);
 
   // 1. As live: with an HN profile, only that profile's row, once its about

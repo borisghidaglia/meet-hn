@@ -18,7 +18,8 @@ const short = (s: unknown): s is string => typeof s === "string" && s.length > 0
 
 export async function POST(req: Request) {
   const q = await readJson<{ kind?: string; username?: unknown; cityId?: unknown; pickId?: unknown }>(req);
-  if (q?.kind === "user" && short(q.username)) return reply((await getUser(q.username)) ?? null);
+  const username = typeof q?.username === "string" ? q.username.trim() : q?.username; // as /api/sign-up
+  if (q?.kind === "user" && short(username)) return reply((await getUser(username)) ?? null);
   if (q?.kind === "city" && short(q.cityId)) return reply((await getCity(q.cityId)) ?? null);
   if (q?.kind === "pick" && short(q.pickId)) {
     try {
