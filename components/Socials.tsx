@@ -1,6 +1,7 @@
 import Image from "next/image";
 // Per-function imports: the package root pulls all of validator into the client.
 import isEmail from "validator/lib/isEmail";
+import isFQDN from "validator/lib/isFQDN";
 import isURL from "validator/lib/isURL";
 
 import { ClientUser, SafeUrl } from "@/app/_db/schema";
@@ -61,18 +62,32 @@ export function parseSocials(
     .map((line) => line.slice(2));
 
   const parsedSocials: ClientUser["socials"] = [];
-  maybeSocialsLoop: for (const maybeSocial of maybeSocials) {
+  maybeSocialsLoop: for (const line of maybeSocials) {
+    // An address (XMPP, Matrix): never a link, so never read as one ("xmpp:
+    // alice@github.com" is not a GitHub link). Shown as text, if valid.
+    const address = parsePrefixedValue(line);
+    if (address && "address" in address[1]) {
+      const [bare, social] = address;
+      if (social.address(bare))
+        parsedSocials.push({ ...social, value: social.prefix + bare });
+      continue;
+    }
+    // A link typed with its scheme ("https://github.com/alice") reads as
+    // without it; such a line used to be dropped (no link starts so).
+    const maybeSocial = line.replace(SCHEME, "");
     for (const social of supportedSocials) {
       if (social.type === "regular" || social.type === "at.hn") {
         const safeUrl = parseSafeUrl("https://" + maybeSocial);
         if (!safeUrl) continue;
         const supportedSocial = parseSocialFromUrl(safeUrl);
         if (!supportedSocial) continue;
-        parsedSocials.push({
-          ...supportedSocial,
-          url: safeUrl,
-          value: maybeSocial,
-        });
+        parsedSocials.push(
+          repairedLink(supportedSocial, maybeSocial) ?? {
+            ...supportedSocial,
+            url: safeUrl,
+            value: maybeSocial,
+          },
+        );
         continue maybeSocialsLoop;
       } else if (social.type === "email") {
         if (isEmail(maybeSocial, { require_tld: true })) {
@@ -82,11 +97,13 @@ export function parseSocials(
       } else if (social.type === "prefix") {
         const prefixedValue = parsePrefixedValue(maybeSocial);
         if (prefixedValue) {
-          const [value, social] = prefixedValue;
+          const [prefixed, social] = prefixedValue;
           if (social.name === "Discord") {
-            parsedSocials.push({ ...social, value: social.prefix + value });
+            parsedSocials.push({ ...social, value: social.prefix + prefixed });
             continue maybeSocialsLoop;
           }
+          // "mastodon:https://…" (a pasted link) reads as "mastodon:…".
+          const value = prefixed.replace(SCHEME, "");
           const safeUrl = parseSafeUrl("https://" + value);
           if (!safeUrl) continue;
           parsedSocials.push({
@@ -155,10 +172,11 @@ function parseSocialFromUrl(url: SafeUrl) {
  * Saved value being what's stored in local storage and in
  * HN user about section
  */
-export function getSavedValue(name: Social["name"], bareValue?: string) {
-  if (bareValue === undefined) return;
+export function getSavedValue(name: Social["name"], typed?: string) {
+  if (typed === undefined) return;
   const social = supportedSocials.find((s) => s.name === name);
   if (social === undefined) return;
+  const bareValue = toBareValue(social, typed);
   if (social.type === "regular") {
     if ("rootUrl" in social)
       return social.name === "Google Scholar"
@@ -191,6 +209,107 @@ export function getBareValue(name: Social["name"], savedValue?: string) {
     return savedValue.replace(`${social.prefix}`, "");
   } else return savedValue;
 }
+
+const SCHEME = /^https?:\/\/?/i; // one slash: a link a browser or HN folded
+// A scheme being typed ("http:/") is kept until something follows it.
+const TYPED_SCHEME = /^https?:\/\/(?=[^/])/i;
+
+// What a link to a profile starts with, before the part people type in the
+// form: "linkedin.com/in/", for each of the social's domains ("www." or not).
+function linkPrefixes(social: RegularSocial): string[] {
+  if (!social.rootUrl) return social.allowedDomains.map((d) => `${d}/`);
+  const slash = social.rootUrl.indexOf("/");
+  const path = social.rootUrl.slice(slash); // "/in", "/citations?user="
+  const end = social.rootUrl.endsWith("=") ? "" : "/";
+  const domains = new Set([social.rootUrl.slice(0, slash), ...social.allowedDomains]);
+  return [...domains].map((d) => `${d}${path}${end}`);
+}
+
+// The rest of a link to the social's profile, without its scheme and prefix
+// ("https://www.linkedin.com/in/alice" → "alice"); undefined if it isn't one.
+function afterLinkPrefix(social: RegularSocial, value: string) {
+  const v = value.replace(SCHEME, "");
+  const lower = v.toLowerCase();
+  const prefix = linkPrefixes(social).find((p) => lower.startsWith(p.toLowerCase()));
+  return prefix === undefined ? undefined : v.slice(prefix.length);
+}
+
+/**
+ * The bare value from what people type or paste in a social's input: a pasted
+ * link to their profile ("https://www.linkedin.com/in/alice/") becomes what
+ * the input asks for ("alice"), so it isn't put after the social's own link
+ * ("linkedin.com/in/https://…"). Anything else is kept as typed.
+ */
+export function toBareValue(social: Social, typed: string): string {
+  if (social.type === "regular") {
+    let bare = typed;
+    for (let rest; (rest = afterLinkPrefix(social, bare)) !== undefined; )
+      bare = rest; // a link pasted after a link, too
+    return bare === typed ? typed : bare.replace(/\/+$/, "");
+  }
+  if (social.type === "genericLink") return typed.replace(TYPED_SCHEME, "");
+  if (social.type === "prefix") {
+    if (social.name === "Mastodon") return typed.replace(TYPED_SCHEME, "");
+    if (social.name === "XMPP") return typed.replace(/^xmpp:/i, "");
+    if (social.name === "Matrix")
+      return typed.replace(/^(?:https?:\/\/)?matrix\.to\/#\//i, "");
+  }
+  return typed;
+}
+
+// A link saved with a pasted link after the social's own
+// ("linkedin.com/in/https://www.linkedin.com/in/alice"), as the form saved
+// pasted links before toBareValue: the link it meant. Undefined for any other
+// value, which is kept exactly as it is.
+function repairedLink(
+  social: RegularSocial | AtHn,
+  value: string,
+): (Social & { url: SafeUrl; value: string }) | undefined {
+  if (social.type !== "regular") return;
+  const rest = afterLinkPrefix(social, value);
+  if (rest === undefined || afterLinkPrefix(social, rest) === undefined) return;
+  const bare = toBareValue(social as Social, value);
+  if (bare === "") return;
+  const saved = getSavedValue(social.name as Social["name"], bare)!;
+  const url = parseSafeUrl("https://" + saved);
+  if (!url || parseSocialFromUrl(url)?.name !== social.name) return;
+  return { ...(social as Social), url, value: saved };
+}
+
+/**
+ * A social as stored at sign-up ({name, value, url}), with a doubled link
+ * repaired (see repairedLink); anything else as it is. The city pages render
+ * stored socials, so a page heals when it is rendered again.
+ */
+export function repairStoredSocial<
+  T extends { name: string; value: string; url?: string },
+>(stored: T): T {
+  const social = supportedSocials.find((s) => s.name === stored.name);
+  if (social?.type !== "regular") return stored;
+  const fixed = repairedLink(social, stored.value);
+  return fixed ? { ...stored, value: fixed.value, url: fixed.url.href } : stored;
+}
+
+// An XMPP address (JID) as people share it: local@domain, no resource.
+// Letters, digits and marks of any script, but no spaces, quotes, angle
+// brackets, slashes or invisible characters (direction overrides, zero-width).
+const isXmppAddress = (v: string) => {
+  const m = v.match(/^([\p{L}\p{M}\p{N}._+\-]{1,64})@([^@]{1,253})$/u);
+  return !!m && isDomain(m[2]!, true);
+};
+
+// A Matrix user ID: @localpart:server, the server a domain with an optional
+// port (https://spec.matrix.org/latest/appendices/#user-identifiers).
+const isMatrixAddress = (v: string) => {
+  if (v.length > 255) return false;
+  const m = v.match(/^@([a-zA-Z0-9._=\-/+]{1,255}):([^:]{1,253})(?::(\d{1,5}))?$/);
+  if (!m || !isDomain(m[2]!, false)) return false;
+  return m[3] === undefined || (+m[3] >= 1 && +m[3] <= 65535);
+};
+
+const isDomain = (d: string, unicode: boolean) =>
+  (unicode ? /^[\p{L}\p{M}\p{N}.\-]+$/u : /^[a-zA-Z0-9.\-]+$/).test(d) &&
+  isFQDN(d, { require_tld: true, allow_underscores: false });
 
 function parsePrefixedValue(value: string) {
   const prefixBasedSocials = supportedSocials.filter((s) => "prefix" in s);
@@ -614,6 +733,27 @@ export const supportedSocials = [
   },
   {
     type: "prefix",
+    name: "Matrix",
+    prefix: "matrix:",
+    idReadableName: "@username:server",
+    address: isMatrixAddress,
+    logo: (
+      <svg
+        className="h-5 w-5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <title>Matrix</title>
+        <path d="M5 3H3v18h2M19 3h2v18h-2" />
+        <path d="M7.5 16V9m0 2a2 2 0 0 1 4 0v5m0-5a2 2 0 0 1 4 0v5" />
+      </svg>
+    ),
+  },
+  {
+    type: "prefix",
     name: "Mastodon",
     prefix: "mastodon:",
     idReadableName: "{mastodon.server}/@username",
@@ -971,6 +1111,28 @@ export const supportedSocials = [
     ),
   },
   {
+    type: "prefix",
+    name: "XMPP",
+    prefix: "xmpp:",
+    idReadableName: "username@server",
+    address: isXmppAddress,
+    logo: (
+      <svg
+        className="h-5 w-5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <title>XMPP</title>
+        <path d="M4 5h16v11H9l-5 4z" />
+        <path d="M8 9.5h8M8 12.5h5" />
+      </svg>
+    ),
+  },
+  {
     type: "regular",
     name: "YouTube",
     idReadableName: "@handle",
@@ -1066,6 +1228,8 @@ type PrefixedSocial = {
   idReadableName: string;
   logo: React.JSX.Element;
   exampleUrl?: React.JSX.Element;
+  // An address, not a link: shown as text to copy, kept only if valid.
+  address?: (bare: string) => boolean;
 };
 
 type AtHn = {
