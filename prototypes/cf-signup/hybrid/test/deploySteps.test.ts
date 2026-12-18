@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { COUNTS, type CountsFile } from "../app/_hybrid/mapFiles";
 import * as P from "../app/_hybrid/pages";
-import { dataStep, etagOf, listFor, pagesStep, same, type Listed, type Meta, type PutFile, type Renderer, type Store } from "../deploySteps";
+import { dataStep, etagOf, listFor, pagesStep, redirectPlan, same, type Listed, type Meta, type PutFile, type Renderer, type Store } from "../deploySteps";
 
 // --- a store that keeps R2's rules ---
 
@@ -73,6 +73,7 @@ let revs = 0;
 const membersFile = (cityId: string, names: string[]) => JSON.stringify({ v: 1, cityId, builtAt: 1, rev: `r${++revs}`, members: names.map((n) => entry(n)) } satisfies P.MembersFile);
 const countsFile = (near: number, updatedAt: number) => JSON.stringify({ updatedAt, counts: { near }, added: [] } satisfies CountsFile);
 const keys = (c: C) => P.pageKeys(c.id);
+const emptyStub = (c: C) => P.stubHtml(P.mapAt({ lat: c.lat!, lon: c.lon! }));
 const zoomIn = (s: FakeStore) => (JSON.parse(s.files.get(COUNTS)?.body ?? '{"counts":{}}') as CountsFile).counts.near ?? 0;
 
 // A publish, as one moment: the city's data file (a new version) and its
@@ -84,7 +85,7 @@ function publish(s: FakeStore, c: C, names: string[], build: string) {
 function writePages(s: FakeStore, c: C, names: string[], build: string, zoom: number) {
   const k = keys(c);
   if (!names.length) {
-    s.set(k.html, P.stubHtml(P.mapAt({ lat: c.lat!, lon: c.lon! })), P.HTML);
+    s.set(k.html, emptyStub(c), P.HTML);
     s.files.delete(k.rsc);
     s.files.delete(k.tree);
     return;
@@ -135,7 +136,7 @@ describe("pages: what is written", () => {
     const out = await run(s, cities);
     expect(out).toMatchObject({ rendered: 3, stubs: 1, redone: 0, written: 9, unchanged: 0, noData: [] });
     expect(pageOf(s, a)).toEqual(expected(a, ["ann", "al"], "new", 5));
-    expect(pageOf(s, empty).html).toBe(P.stubHtml("/?at=1,2"));
+    expect(pageOf(s, empty).html).toBe(emptyStub(empty));
     expect(s.wrote.every((f) => typeof f.etag === "string")).toBe(true); // If-Match, each
     expect(s.count_("head") + s.count_("get") - 2).toBe(0); // no request per page: only the two reads of the counts
   });
@@ -180,7 +181,7 @@ describe("pages: what is written", () => {
     s.set(P.membersKey(b.id), membersFile(b.id, []), P.JSON_FILE);
     const out = await run(s, cities);
     expect(out).toMatchObject({ rendered: 2, stubs: 2, redone: 0 });
-    expect(pageOf(s, b)).toEqual({ html: P.stubHtml("/?at=1,2"), rsc: undefined, tree: undefined });
+    expect(pageOf(s, b)).toEqual({ html: emptyStub(b), rsc: undefined, tree: undefined });
   });
   it("stops at a city with members and no data file, with no stub over its page", async () => {
     const { s, cities, b } = site();
@@ -274,7 +275,7 @@ describe("pages: a publish during the deploy is never overwritten", () => {
     at(s, "putMany", 1, () => publish(s, b, [], "new"));
     const out = await run(s, cities);
     expect(out.redone).toBe(1);
-    expect(pageOf(s, b)).toEqual({ html: P.stubHtml("/?at=1,2"), rsc: undefined, tree: undefined });
+    expect(pageOf(s, b)).toEqual({ html: emptyStub(b), rsc: undefined, tree: undefined });
   });
   it("gives up after 6 tries when a city never settles, as before", async () => {
     const { s, cities, a } = site();
@@ -383,5 +384,35 @@ describe("data files", () => {
     const out = await dataStep(s, cities, { ...d, rows: async (id) => rowsOf(id === "b" ? ["bob", "gone"] : ({ a: ["ann", "al"], c: ["cy"] } as Record<string, string[]>)[id] ?? [], id) });
     expect(out.confirmedRows).toBe(1);
     expect(names(s, "b")).toEqual(["bob"]);
+  });
+});
+
+describe("redirectPlan", () => {
+  const city = (id: string, name: string) => ({ id, name });
+  const live = new Map([["R1", city("R1", "Reggio nell'Emilia")], ["R2", city("R2", "Lille")], ["R3", city("R3", "King's Lynn")]]);
+  const path = (c: { id: string; name: string }) => `/city/${c.id}/${c.name.split(" ").join("-")}`;
+  it("a file at each old id, to its page; never at a live id, nor to no page", () => {
+    const plan = redirectPlan([
+      { entityId: "-1.5,36.8", to: "R2" }, { entityId: "R1", to: "R2" }, { entityId: "x", to: "R9" },
+    ], live, path);
+    expect(plan.files).toEqual([{ from: "-1.5,36.8", key: "city/-1.5,36.8.html", body: P.stubHtml("/city/R2/Lille") }]);
+    expect(plan).toMatchObject({ onLivePage: 1, noTarget: 1, cutShort: 0, withdraw: [] });
+  });
+  it("the part before an apostrophe or bracket, when unambiguous", () => {
+    const plan = redirectPlan([
+      { entityId: "it-Reggio-nell'Emilia", to: "R1" }, { entityId: "fr-Lille)", to: "R2" },
+      { entityId: "gb-King's-Lynn", to: "R3" }, { entityId: "gb-King's-Road", to: "R2" }, // ambiguous: withdrawn
+      { entityId: "x(y", to: "R2" }, { entityId: "x", to: "R2" }, // the cut is an id itself
+      { entityId: "R2(old)", to: "R1" }, // the cut is a live id
+    ], live, path);
+    expect(plan.files.map((f) => f.key).filter((k) => !/['()]/.test(k) && k !== "city/x.html")).toEqual(["city/it-Reggio-nell.html", "city/fr-Lille.html"]);
+    expect(plan.files.find((f) => f.from === "it-Reggio-nell")!.body).toBe(P.stubHtml("/city/R1/Reggio-nell'Emilia"));
+    expect(plan.withdraw).toEqual(["city/gb-King.html"]);
+    expect(plan.cutShort).toBe(2);
+  });
+  it("two old ids cut alike to the same page: one file", () => {
+    const plan = redirectPlan([{ entityId: "a'b", to: "R2" }, { entityId: "a(c", to: "R2" }], live, path);
+    expect(plan.files.filter((f) => f.from === "a")).toHaveLength(1);
+    expect(plan.withdraw).toEqual([]);
   });
 });

@@ -37,17 +37,20 @@ type Env = {
 const STATIC: Record<string, string> = { "/": "index", "/feedback": "feedback", "/delete": "delete" };
 const VARY = "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch";
 
-export function keyFor(pathname: string, headers: Headers) {
-  let path: string;
+const decode = (s: string) => {
   try {
-    path = decodeURIComponent(pathname);
+    return decodeURIComponent(s);
   } catch {
-    path = pathname;
+    return s;
   }
-  path = path.replace(/(.)\/$/, "$1");
+};
+export function keyFor(pathname: string, headers: Headers) {
   // A city page by its id alone: /city/<id> and /city/<id>/<any name> are
-  // one page (hybrid/app/_hybrid/pages.ts pageKeys; the zone's rules).
-  const page = STATIC[path] ?? (path.startsWith("/city/") ? `city/${path.slice(6).split("/")[0]}` : null);
+  // one page (hybrid/app/_hybrid/pages.ts pageKeys; the zone's rules cut the
+  // path as sent, then R2 decodes the key).
+  const city = pathname.match(/^\/city\/([^/]*)\//);
+  const path = city ? `/city/${decode(city[1]!)}` : decode(pathname).replace(/(.)\/$/, "$1");
+  const page = STATIC[path] ?? (path.startsWith("/city/") ? path.slice(1) : null);
   if (page === null) return path.slice(1); // the build's files, the map files
   if (headers.get("rsc") !== "1") return `${page}.html`;
   const segment = headers.get("next-router-segment-prefetch");

@@ -76,8 +76,9 @@ export const sameMembers = (a: Entry[], b: Entry[]) => JSON.stringify(a) === JSO
 // They are kept by the city's id alone: the zone's rules send /city/<id> and
 // /city/<id>/<anything> to them (hybrid/cf-rules.sh, src/edge.ts keyFor), so
 // a link without the name, with a name cut short (HN ends a link at an
-// apostrophe or a bracket) or with a former name shows the page, and one
-// purge of the page reaches every such address.
+// apostrophe or a bracket) or with a former name finds the page. The edge
+// caches by the file a request is sent to, so every address of a page is
+// one copy, and a purge of any one of them clears it (seen on the test zone).
 export const pageKeys = (cityId: string) => {
   const key = `city/${cityId}`;
   return { html: `${key}.html`, rsc: `${key}.rsc`, tree: `${key}.segments/_tree.segment.rsc` };
@@ -85,21 +86,21 @@ export const pageKeys = (cityId: string) => {
 // An old id (a REDIRECT row: merged, migrated, an old bio link): a redirect
 // file where its page would be, to the page it is now.
 export const redirectKey = (fromId: string) => pageKeys(fromId).html;
+// /city/<id>, encoded as cityPath encodes it (commas kept).
+export const barePath = (cityId: string) => `/city/${encodeURIComponent(cityId).replaceAll("%2C", ",")}`;
 
 // A page reached by another address (no name, a name cut short, a former
-// one, %27 for an apostrophe) goes on to its own (canonical) one, before
-// anything shows. Not just the address bar rewritten: the edge keeps a copy
-// per address, byte for byte, and a change purges only the page's own
-// addresses (publish.ts), so another address's copy can be months old. The
-// own one is one more request, from the edge's cache. Compared as the
-// browser has it: a browser keeps a path's escapes as they are and escapes
-// only what encodeURIComponent escapes too (cityPath), so the own address
-// compares equal once there: no loop.
+// one, %27 for an apostrophe) shows its own (canonical) one in the address
+// bar, the one to share: rewritten before Next starts, which takes the
+// address bar as it finds it (create-initial-router-state.js); replaceState
+// is the History API Next's docs support. Compared as the browser has both:
+// `new URL` normalises the own path as the address bar's was (an escape kept
+// or made, "." resolved). No request: the content is the same copy.
 export const withOwnAddress = (html: string, urlPath: string) => {
   const at = html.indexOf("<head>");
   if (at < 0) throw new Error("withOwnAddress: no <head> in the page");
   const p = JSON.stringify(urlPath).replace(/</g, "\\u003c");
-  const script = `<script>if(location.pathname!==${p})location.replace(${p}+location.search+location.hash)</script>`;
+  const script = `<script>if(location.pathname!==new URL(${p},location.href).pathname)history.replaceState(null,"",${p}+location.search+location.hash)</script>`;
   return html.slice(0, at + 6) + script + html.slice(at + 6);
 };
 export const HTML = { contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=0, must-revalidate" };

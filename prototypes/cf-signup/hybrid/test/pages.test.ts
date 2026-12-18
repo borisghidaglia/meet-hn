@@ -65,24 +65,31 @@ describe("page files", () => {
     });
     expect(P.redirectKey("-1.5,36.8")).toBe("city/-1.5,36.8.html");
   });
-  it("withOwnAddress: first in the head, to the page's own address from any other", () => {
+  // The script, run as a browser would on `href`: the address it puts in the bar, or null.
+  const runIn = (html: string, href: string) => {
+    const script = html.match(/<script>(.*?)<\/script>/)![1]!;
+    const u = new URL(href);
+    let to: string | null = null;
+    const location = { href, pathname: u.pathname, search: u.search, hash: u.hash };
+    new Function("location", "history", script)(location, { replaceState: (_s: unknown, _t: string, x: string) => (to = x) });
+    return to;
+  };
+  it("withOwnAddress: first in the head, the page's own address in the bar from any other", () => {
     const html = P.withOwnAddress("<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head></html>", "/city/R1/S%C3%A3o-Paulo");
     expect(html.startsWith("<!DOCTYPE html><html><head><script>")).toBe(true);
-    const script = html.match(/<script>(.*?)<\/script>/)![1]!;
-    const run = (pathname: string, search = "", hash = "") => {
-      let to: string | null = null;
-      new Function("location", script)({ pathname, search, hash, replace: (u: string) => (to = u) });
-      return to;
-    };
-    expect(run("/city/R1/S%C3%A3o-Paulo")).toBe(null);
-    expect(run("/city/R1")).toBe("/city/R1/S%C3%A3o-Paulo");
-    expect(run("/city/R1/S", "?x=1", "#y")).toBe("/city/R1/S%C3%A3o-Paulo?x=1#y");
-    expect(run("/city/R1/s%c3%a3o-Paulo")).toBe("/city/R1/S%C3%A3o-Paulo"); // another copy at the edge
-    const apos = P.withOwnAddress("<head>", "/city/R2/Reggio-nell'Emilia").match(/<script>(.*?)<\/script>/)![1]!;
-    const go = (pathname: string) => { let to = null; new Function("location", apos)({ pathname, search: "", hash: "", replace: (u: string) => (to = u) }); return to; };
-    expect(go("/city/R2/Reggio-nell'Emilia")).toBe(null);
-    expect(go("/city/R2/Reggio-nell%27Emilia")).toBe("/city/R2/Reggio-nell'Emilia");
+    const at = (p: string) => runIn(html, `https://meet.hn${p}`);
+    expect(at("/city/R1/S%C3%A3o-Paulo")).toBe(null);
+    expect(at("/city/R1/São-Paulo")).toBe(null); // the browser escapes it
+    expect(at("/city/R1")).toBe("/city/R1/S%C3%A3o-Paulo");
+    expect(at("/city/R1/S?x=1#y")).toBe("/city/R1/S%C3%A3o-Paulo?x=1#y");
+    expect(at("/city/R1/s%c3%a3o-Paulo")).toBe("/city/R1/S%C3%A3o-Paulo");
+    const apos = P.withOwnAddress("<head>", "/city/R2/Reggio-nell'Emilia");
+    expect(runIn(apos, "https://meet.hn/city/R2/Reggio-nell'Emilia")).toBe(null);
+    expect(runIn(apos, "https://meet.hn/city/R2/Reggio-nell%27Emilia")).toBe("/city/R2/Reggio-nell'Emilia");
+    const dot = P.withOwnAddress("<head>", "/city/R3/.");
+    expect(runIn(dot, `https://meet.hn${new URL("/city/R3/.", "https://meet.hn").pathname}`)).toBe(null);
     expect(P.withOwnAddress("<head>", "/city/R1/</script>")).not.toContain("</script></script>");
+    expect(P.barePath("-1.5,36.8")).toBe("/city/-1.5,36.8");
   });
   it("stubHtml escapes its target", () => {
     expect(P.stubHtml('/?a="<x>&')).toContain('url=/?a=&quot;&lt;x>&amp;"');

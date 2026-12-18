@@ -34,12 +34,15 @@ const PER_SWEEP = 25;
 async function redirect(from: string, to: string) {
   const target = await getCityFromDb(to);
   if (!target) return;
-  if (await getCityFromDb(from)) return; // a live page again: it wins
   const keys = P.pageKeys(from);
   for (let tries = 1; tries <= 5; tries++) {
-    if (await store.put(keys.html, P.stubHtml(cityPath(target)), P.HTML, await store.head(keys.html))) {
+    const etag = await store.head(keys.html);
+    // A live page again: it wins. After the version read, so a page written
+    // since (its publish) refuses the write below.
+    if (await getCityFromDb(from)) return;
+    if (await store.put(keys.html, P.stubHtml(cityPath(target)), P.HTML, etag)) {
       await Promise.all([keys.rsc, keys.tree].map(async (k) => ((await store.head(k)) ? store.del(k) : null)));
-      return purge([siteUrl(`/city/${encodeURIComponent(from)}`)]);
+      return purge([siteUrl(P.barePath(from))]);
     }
     await new Promise((r) => setTimeout(r, 300 * tries));
   }

@@ -26,7 +26,7 @@
 // The function must be deployed after step 1 (it reads its template) and
 // before step 4 (so no older function renders after it).
 //   DYNAMODB_ENDPOINT=http://localhost:<port> DYNAMODB_TABLE=<name>-local EDGE=http://localhost:8796 node --experimental-strip-types hybrid/deploy.ts [steps]
-// steps: "assets,map,data,pages,purge" (default: all). The test (hybrid/TEST.md):
+// steps: "assets,map,data,pages,redirects,purge" (default: all). The test (hybrid/TEST.md):
 // TARGET=test, the test table copy with the test user's key, EDGE the test's
 // writer Worker; robots.txt disallows all. Production: TARGET=prod, the live
 // table, EDGE the production writer (wrangler.writer.prod.toml), its URL kept out of the repo
@@ -52,7 +52,7 @@ import path from "node:path";
 
 import { baseFile, BASE, COUNTS, patchCounts, type CountsFile, type MapBase } from "./app/_hybrid/mapFiles.ts";
 import * as P from "./app/_hybrid/pages.ts";
-import { dataStep, listFor, pagesStep, pool, rounds, same, type Listed, type PutFile, type Store } from "./deploySteps.ts";
+import { dataStep, listFor, pagesStep, pool, redirectPlan, rounds, same, type Listed, type PutFile, type Store } from "./deploySteps.ts";
 
 const APP = ".hybrid-app";
 const SERVER = `${APP}/.next/server/app`;
@@ -351,37 +351,20 @@ if (STEPS.has("pages")) {
 if (STEPS.has("redirects")) {
   step = "redirects";
   const rows: { entityId: string; to: string }[] = await query({ KeyConditionExpression: "entityType = :r", ExpressionAttributeValues: { ":r": "REDIRECT" } });
-  const live = new Map(cities.map((c) => [c.id as string, c]));
-  const files: (PutFile & { from: string })[] = [];
-  let onLivePage = 0, noTarget = 0;
-  for (const row of rows) {
-    if (live.has(row.entityId)) { onLivePage++; continue; } // its page is there: it wins
-    const target = live.get(row.to);
-    if (!target) { noTarget++; continue; }
-    files.push({ from: row.entityId, key: P.redirectKey(row.entityId), body: P.stubHtml(lib.cityPath(target)), meta: P.HTML });
-  }
-  // An old id with an apostrophe or a bracket ("it-Reggio-nell'Emilia",
-  // "fr-Lille)"): HN ends a link there, so bios link to the part before it.
-  // That part too, when it is no other id and no two old ids share it.
-  const ids = new Set(rows.map((row) => row.entityId));
-  const cuts = new Map<string, (typeof files)[number] | null>();
-  for (const f of [...files]) {
-    const cut = f.from.split(/['()]/)[0]!;
-    if (cut === f.from || !cut || live.has(cut) || ids.has(cut)) continue;
-    const had = cuts.get(cut);
-    cuts.set(cut, had === undefined ? { ...f, from: cut, key: P.redirectKey(cut) } : had && had.body === f.body ? had : null);
-  }
-  for (const f of cuts.values()) if (f) files.push(f);
+  const plan = redirectPlan(rows, new Map(cities.map((c) => [c.id as string, c])), lib.cityPath);
+  const files = plan.files.map((f) => ({ ...f, meta: P.HTML }));
   // A merged page's navigation files go with it: an old id answers with the redirect only.
   const others = files.flatMap((f) => { const k = P.pageKeys(f.from); return [k.rsc, k.tree]; });
-  const there = await listFor(store, [...files.map((f) => f.key), ...others]);
+  const there = await listFor(store, [...files.map((f) => f.key), ...others, ...plan.withdraw]);
   const changed = files.filter((f) => !same(there.get(f.key), f)).map(({ from, ...f }) => f);
   // Unconditional: only the sweep's redirect writes these, with the same content.
   const ok = await putMany(changed);
   if (ok.includes(false)) throw new Error("redirects: a write was refused");
-  const gone = others.filter((k) => there.has(k));
+  // Navigation files at an old id, and a cut-short redirect no longer
+  // unambiguous (never a live page's: redirectPlan).
+  const gone = [...others, ...plan.withdraw].filter((k) => there.has(k));
   await pool(gone, 4, (k) => del(k));
-  log({ step: "redirects", rows: rows.length, files: files.length, cutShort: [...cuts.values()].filter(Boolean).length, written: changed.length, onLivePage, noTarget, removed: gone.length });
+  log({ step: "redirects", rows: rows.length, files: files.length, cutShort: plan.cutShort, written: changed.length, onLivePage: plan.onLivePage, noTarget: plan.noTarget, removed: gone.length });
 }
 
 if (STEPS.has("purge")) {

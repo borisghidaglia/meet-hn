@@ -274,8 +274,7 @@ export async function publishCity(cityId: string, own?: Own, opts: PublishOption
     // 4c. The map's counts (a member joined or left, or the count was set),
     //     the purge, and the notes applied.
     if (people.length || countFixed || rebuild) await patchCountsFor([cityId]);
-    // The page's own address, and the bare one its links and old bios use.
-    await purge([siteUrl(urlPath), siteUrl(`/city/${encodeURIComponent(cityId)}`)]);
+    await purge([siteUrl(urlPath)]); // every address of the page: one copy at the edge
     await Promise.all(applied.map(deleteNote));
     return {
       cityId, ok: true, tries, ms: ms(), page: urlPath, applied: applied.length, ...(applied.length < notes.length ? { waiting: notes.length - applied.length } : {}),

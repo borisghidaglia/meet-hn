@@ -4,7 +4,10 @@
 # so a re-run converges; rules only act on proxied hostnames, so on a zone
 # whose records are DNS-only (or a pending zone) nothing changes for visitors.
 #   - request transforms: a page's URL → its file on R2 (HTML, RSC navigation,
-#     RSC segment), as the test;
+#     RSC segment); a city page's by its id alone, /city/<id>[/<any name>]
+#     → city/<id>.* (hybrid/app/_hybrid/pages.ts pageKeys). Free plan: 10
+#     transform rules in all, all used (6 here, 1 late, 3 response headers);
+#   - single redirect: the old app's /?city=<id> → /city/<id>;
 #   - late transform: api.meet.hn gets the edge header Vercel's firewall wants;
 #   - response headers: vary on the RSC headers, Next's segment/stale headers;
 #     CORS on every api.meet.hn answer, so the forms can read a rate-limit 429;
@@ -29,17 +32,20 @@ ANSWERS="(starts_with(http.request.uri.path, \"/city/\") or http.request.uri.pat
 RSC='any(http.request.headers["rsc"][*] eq "1")'
 SEG='any(http.request.headers["next-router-segment-prefetch"][*] ne "")'
 TREE='(starts_with(http.request.uri.path, "/city/") and any(http.request.headers["next-router-segment-prefetch"][*] eq "/_tree"))'
+# The page's path with a city page's name dropped: /city/<id>/<anything> →
+# /city/<id> (the first * is the id); any other path as it is.
+PAGE='wildcard_replace(http.request.uri.path, r"/city/*/*", r"/city/${1}")'
 H="http.host eq \"$SITE\""
 
 rules_for() {
   case $1 in
-  http_request_transform) jq -n --arg h "$H" --arg p "$PAGES" --arg rsc "$RSC" --arg seg "$SEG" '[
+  http_request_transform) jq -n --arg h "$H" --arg p "$PAGES" --arg rsc "$RSC" --arg seg "$SEG" --arg page "$PAGE" '[
     {description: "meet.hn: page HTML", expression: "\($h) and \($p) and not \($rsc)", action: "rewrite",
-     action_parameters: {uri: {path: {expression: "concat(http.request.uri.path, \".html\")"}}}},
+     action_parameters: {uri: {path: {expression: "concat(\($page), \".html\")"}}}},
     {description: "meet.hn: page navigation", expression: "\($h) and \($p) and \($rsc) and not \($seg)", action: "rewrite",
-     action_parameters: {uri: {path: {expression: "concat(http.request.uri.path, \".rsc\")"}}}},
+     action_parameters: {uri: {path: {expression: "concat(\($page), \".rsc\")"}}}},
     {description: "meet.hn: page segment", expression: "\($h) and \($p) and \($rsc) and \($seg)", action: "rewrite",
-     action_parameters: {uri: {path: {expression: "concat(http.request.uri.path, \".segments\", http.request.headers[\"next-router-segment-prefetch\"][0], \".segment.rsc\")"}}}},
+     action_parameters: {uri: {path: {expression: "concat(\($page), \".segments\", http.request.headers[\"next-router-segment-prefetch\"][0], \".segment.rsc\")"}}}},
     {description: "meet.hn: home HTML", expression: "\($h) and http.request.uri.path eq \"/\" and not \($rsc)", action: "rewrite",
      action_parameters: {uri: {path: {value: "/index.html"}}}},
     {description: "meet.hn: home navigation", expression: "\($h) and http.request.uri.path eq \"/\" and \($rsc) and not \($seg)", action: "rewrite",
@@ -70,6 +76,10 @@ rules_for() {
     {description: "meet.hn: navigation and segment answers, not purged: one minute", expression: "\($h) and \($rsc)", action: "set_cache_settings",
      action_parameters: {cache: true, edge_ttl: {mode: "override_origin", default: 60}}}
   ]' ;;
+  http_request_dynamic_redirect) jq -n --arg h "$H" --arg site "$SITE" '[
+    {description: "meet.hn: the old app'"'"'s /?city=<id>, to /city/<id> (an old id: its redirect file there)", expression: "\($h) and http.request.uri.path eq \"/\" and any(http.request.uri.args[\"city\"][*] ne \"\")", action: "redirect",
+     action_parameters: {from_value: {status_code: 301, preserve_query_string: false, target_url: {expression: "concat(\"https://\($site)/city/\", http.request.uri.args[\"city\"][0])"}}}}
+  ]' ;;
   http_ratelimit) jq -n --arg api "$API" '[
     {description: "api.meet.hn: per-IP limit on sign-up, delete and feedback", action: "block",
      expression: "(http.host eq \"\($api)\" and http.request.uri.path in {\"/api/sign-up\" \"/api/delete\" \"/api/feedback\"})",
@@ -83,7 +93,7 @@ cf() { # method path [body file]; the token on stdin, never on the command line
 }
 
 fail=0
-for phase in http_request_transform http_request_late_transform http_response_headers_transform http_request_cache_settings http_ratelimit; do
+for phase in http_request_transform http_request_late_transform http_response_headers_transform http_request_cache_settings http_request_dynamic_redirect http_ratelimit; do
   body=$(mktemp); trap 'rm -f "$body"' EXIT
   rules_for $phase | jq '{rules: .}' > "$body"
   if [[ "$DRY" == --dry-run ]]; then echo "$phase: $(jq '.rules|length' "$body") rules (dry run)"; continue; fi

@@ -272,3 +272,35 @@ export async function pagesStep<C extends City>(store: Store, cities: C[], r: Re
   await pool([...first.map((c) => [c, 1] as const), ...again.map((c) => [c, 2] as const)], o.redoConcurrency ?? 16, ([c, from]) => alone(c, from));
   return { rendered, stubs, redone, written, unchanged, noData };
 }
+
+// --- the old ids' redirect files ---
+
+// Each REDIRECT row (entityId: an old id; to: the page it is now) as a
+// redirect file at the old id's page key, to that page's own path. Never at a
+// live page's id (its page wins), nor to a page that isn't there.
+// An old id with an apostrophe or a bracket ("it-Reggio-nell'Emilia",
+// "fr-Lille)"): HN ends a link there, so bios link to the part before it.
+// That part gets the same file, when it is no id itself and every old id
+// cut to it goes to the same page; otherwise its key is in `withdraw` (a file
+// an earlier deploy wrote there, when it was unambiguous).
+export function redirectPlan<C extends City>(rows: { entityId: string; to: string }[], live: Map<string, C>, cityPath: (c: C) => string) {
+  const files: { from: string; key: string; body: string }[] = [];
+  let onLivePage = 0, noTarget = 0;
+  for (const row of rows) {
+    if (live.has(row.entityId)) { onLivePage++; continue; }
+    const target = live.get(row.to);
+    if (!target) { noTarget++; continue; }
+    files.push({ from: row.entityId, key: P.redirectKey(row.entityId), body: P.stubHtml(cityPath(target)) });
+  }
+  const ids = new Set(rows.map((row) => row.entityId));
+  const cuts = new Map<string, { from: string; key: string; body: string } | null>();
+  for (const f of [...files]) {
+    const cut = f.from.split(/['()]/)[0]!;
+    if (cut === f.from || !cut || live.has(cut) || ids.has(cut)) continue;
+    const had = cuts.get(cut);
+    cuts.set(cut, had === undefined ? { from: cut, key: P.redirectKey(cut), body: f.body } : had && had.body === f.body ? had : null);
+  }
+  const withdraw: string[] = [];
+  for (const [cut, f] of cuts) f ? files.push(f) : withdraw.push(P.redirectKey(cut));
+  return { files, withdraw, onLivePage, noTarget, cutShort: files.length - (rows.length - onLivePage - noTarget) };
+}
