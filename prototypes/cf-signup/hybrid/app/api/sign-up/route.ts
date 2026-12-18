@@ -70,7 +70,10 @@ export async function POST(req: Request) {
   const parts = decodedAbout.match(/meet\.hn\/city\/([^<\s]+)/)?.[1]?.split("/");
   if (!parts) return fail("City info couldn't be parsed from the meet.hn link found in the user HN about section.");
   if (parts.length > 2)
-    return fail("More than one '/' was found in the meet.hn link from the user HN about section. Please let @borisfyi know your city and username on twitter, or by email at hi@meet.hn");
+    return fail(
+      "More than one '/' was found in the meet.hn link from the user HN about section. " +
+        "Please send your city and username through the feedback form (meet.hn/feedback), by email at hi@meet.hn, or to @borisfyi on Twitter.",
+    );
 
   let plan: SignUpPlan | null;
   try {

@@ -10,7 +10,7 @@ import { decode } from "he";
 import { cityPath } from "../../../../app/_lib/cityPath.ts";
 import { MAP_PREVIEW_CITY_ATTR } from "../../../../app/_lib/mapView.ts";
 // @ts-ignore: TSX through the bundler's tsconfig paths
-import { parseSocials, supportedSocials } from "@/components/Socials";
+import { parseSocials, repairStoredSocial, supportedSocials } from "@/components/Socials";
 // @ts-ignore
 import { parseTags } from "@/components/Tags";
 
@@ -132,9 +132,13 @@ export function parseAbout(about: string): { socials: StoredSocial[] | null; tag
   };
 }
 const SOCIAL = new Map<string, object>((supportedSocials as { name: string }[]).map((s) => [s.name, s]));
+// A stored link doubled by a paste (saved before the form stripped pasted
+// links) is repaired here, as the Next page repairs it when it parses the
+// about: a page heals when it is rendered again.
+const repair = repairStoredSocial as (s: StoredSocial) => StoredSocial;
 const clientUser = (u: PageUser) => ({
   username: u.username,
-  socials: u.socials?.map((s) => ({ ...SOCIAL.get(s.name), value: s.value, ...(s.url ? { url: { href: s.url } } : {}) })),
+  socials: u.socials?.map(repair).map((s) => ({ ...SOCIAL.get(s.name), value: s.value, ...(s.url ? { url: { href: s.url } } : {}) })),
   tags: u.tags ?? undefined,
 });
 
