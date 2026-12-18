@@ -19,7 +19,7 @@ import { decode } from "he";
 import { revalidateTag } from "next/cache";
 import { after } from "next/server";
 
-import { getHnUser } from "@/app/_lib/hn";
+import { getHnUser, HN_UNAVAILABLE_MESSAGE, HnUnavailable } from "@/app/_lib/hn";
 import { DIRECTORY_TAG, saveCity } from "@/app/_db/City";
 import { docClient } from "@/app/_db/Client";
 import { getCityFromDb, getUserFromDb, signUpWrites } from "@/app/_db/Membership";
@@ -59,7 +59,14 @@ export async function POST(req: Request) {
   if (!formCity || typeof formCity !== "object" || typeof (formCity.pickId ?? formCity.id) !== "string") return fail("City not found.");
 
   // 1. As live (addUser.tsx), with the same messages.
-  const hnUser = await getHnUser(username);
+  let hnUser: Awaited<ReturnType<typeof getHnUser>>;
+  try {
+    hnUser = await getHnUser(username);
+  } catch (e) {
+    if (!(e instanceof HnUnavailable)) throw e;
+    console.error(e.message);
+    return fail(HN_UNAVAILABLE_MESSAGE); // never "no HN profile" when HN couldn't be read
+  }
   lap("hn");
   if (!hnUser) return fail(noHnProfileMessage(username));
   const about = hnUser.about;

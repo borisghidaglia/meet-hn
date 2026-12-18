@@ -1,14 +1,17 @@
 // POST /api/delete {username}: a leave, with its checks and messages:
 //   1. the HN profile must no longer hold a meet.hn link (or have no about,
-//      or not exist: the only way to remove a row no HN profile has);
+//      or not exist: the only way to remove a row no HN profile has). When
+//      HN's API errs, nothing is removed: an error is never "no profile";
 //   2. the profile's limit, as for a sign-up: a leave and a rejoin can't
 //      overlap, so a publish may take the request's own change as saved;
-//   3. ONE all-or-nothing write: the user row deleted, the city's count -1
+//   3. a name with no row answers "not registered" before the map files are
+//      read, so it costs the writer nothing;
+//   4. ONE all-or-nothing write: the user row deleted, the city's count -1
 //      (left out if it is already 0: then logged, alerted, and the city's
 //      publish sets the count from its rows), the limit, the city's note, a
 //      note for each page whose map zoom changes if the city empties, and
 //      the Telegram note;
-//   4. the city published (app/_hybrid/publish.ts); after the reply, those
+//   5. the city published (app/_hybrid/publish.ts); after the reply, those
 //      neighbours, the Telegram message and the sweep.
 
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
@@ -16,7 +19,7 @@ import { decode } from "he";
 import { revalidateTag } from "next/cache";
 import { after } from "next/server";
 
-import { getHnUser } from "@/app/_lib/hn";
+import { getHnUser, HN_UNAVAILABLE_MESSAGE, HnUnavailable } from "@/app/_lib/hn";
 import { docClient } from "@/app/_db/Client";
 import { getCityFromDb, getUserFromDb, removalWrites } from "@/app/_db/Membership";
 import { alert } from "@/app/_hybrid/alerts";
@@ -40,7 +43,14 @@ export async function POST(req: Request) {
 
   // 1. As live: with an HN profile, only that profile's row, once its about
   //    no longer links to meet.hn; without one, the exact name typed.
-  const hnUser = await getHnUser(typed);
+  let hnUser: Awaited<ReturnType<typeof getHnUser>>;
+  try {
+    hnUser = await getHnUser(typed);
+  } catch (e) {
+    if (!(e instanceof HnUnavailable)) throw e;
+    console.error(e.message);
+    return answer(false, HN_UNAVAILABLE_MESSAGE, { retry: true });
+  }
   const username = hnUser?.id ?? typed;
   const about = hnUser?.about;
   if (about) {
@@ -55,11 +65,15 @@ export async function POST(req: Request) {
   const limited = limitMessage(limit, now);
   if (limited) return answer(false, limited, {}, 429);
 
-  // 3. One all-or-nothing write; on a lost race, read again.
+  // 3. A name with no row: answered from the table alone.
+  const found = await getUserFromDb(username);
+  if (!found) return answer(false, `${username} isn't registered on meet.hn`);
+
+  // 4. One all-or-nothing write; on a lost race, read again.
   const map = await mapListNow().catch((e) => (console.error("map files", e), null)); // for the zoom neighbours
   let removed: { cityId: string; floor: boolean; neighbours: string[] } | null = null;
   for (let attempt = 0; attempt < 4 && !removed; attempt++) {
-    const user = await getUserFromDb(username);
+    const user = attempt === 0 ? found : await getUserFromDb(username);
     if (!user) return answer(false, `${username} isn't registered on meet.hn`);
     const page = await getCityFromDb(user.cityId);
     const items = removalWrites(TABLE(), user, page);
@@ -91,7 +105,7 @@ export async function POST(req: Request) {
   revalidateTag(encodeURIComponent(username), { expire: 0 });
   revalidateTag("cities", { expire: 0 });
 
-  // 4. The city, with the row as just deleted.
+  // 5. The city, with the row as just deleted.
   const [p] = await publishCities([removed.cityId], { username, row: null, now });
   if (!p!.ok) {
     await reportFailed([p!], username);
