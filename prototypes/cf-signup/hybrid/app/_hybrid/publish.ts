@@ -184,7 +184,7 @@ export async function publishCity(cityId: string, own?: Own, opts: PublishOption
       return { cityId, ok: true, tries, ms: ms(), gone: true };
     }
     const urlPath = lib.cityPath(city);
-    const keys = P.pageKeys(urlPath);
+    const keys = P.pageKeys(city.id);
 
     // 1. The page files' versions first, then what they are made from.
     const [eHtml, eRsc, eTree] = await Promise.all([store.head(keys.html), store.head(keys.rsc), store.head(keys.tree)]);
@@ -262,7 +262,7 @@ export async function publishCity(cityId: string, own?: Own, opts: PublishOption
       const ok = await Promise.all([
         store.put(keys.rsc, rsc, P.RSC, eRsc),
         store.put(keys.tree, r.routeTree(urlPath), P.RSC, eTree),
-        store.put(keys.html, html, P.HTML, eHtml),
+        store.put(keys.html, P.withOwnAddress(html, urlPath), P.HTML, eHtml),
       ]);
       if (ok.includes(false)) continue;
     }
@@ -274,7 +274,8 @@ export async function publishCity(cityId: string, own?: Own, opts: PublishOption
     // 4c. The map's counts (a member joined or left, or the count was set),
     //     the purge, and the notes applied.
     if (people.length || countFixed || rebuild) await patchCountsFor([cityId]);
-    await purge([siteUrl(urlPath)]);
+    // The page's own address, and the bare one its links and old bios use.
+    await purge([siteUrl(urlPath), siteUrl(`/city/${encodeURIComponent(cityId)}`)]);
     await Promise.all(applied.map(deleteNote));
     return {
       cityId, ok: true, tries, ms: ms(), page: urlPath, applied: applied.length, ...(applied.length < notes.length ? { waiting: notes.length - applied.length } : {}),

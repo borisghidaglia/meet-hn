@@ -73,9 +73,34 @@ export const sameMembers = (a: Entry[], b: Entry[]) => JSON.stringify(a) === JSO
 // HTML, the router's navigation (RSC: 1) and its first prefetch, the route
 // tree (_tree). The router asks for nothing else, since the tree answer isn't
 // marked postponed (src/edge.ts; the Cloudflare header rule).
-export const pageKeys = (urlPath: string) => {
-  const key = decodeURIComponent(urlPath).slice(1);
+// They are kept by the city's id alone: the zone's rules send /city/<id> and
+// /city/<id>/<anything> to them (hybrid/cf-rules.sh, src/edge.ts keyFor), so
+// a link without the name, with a name cut short (HN ends a link at an
+// apostrophe or a bracket) or with a former name shows the page, and one
+// purge of the page reaches every such address.
+export const pageKeys = (cityId: string) => {
+  const key = `city/${cityId}`;
   return { html: `${key}.html`, rsc: `${key}.rsc`, tree: `${key}.segments/_tree.segment.rsc` };
+};
+// An old id (a REDIRECT row: merged, migrated, an old bio link): a redirect
+// file where its page would be, to the page it is now.
+export const redirectKey = (fromId: string) => pageKeys(fromId).html;
+
+// A page reached by another address (no name, a name cut short, a former
+// one, %27 for an apostrophe) goes on to its own (canonical) one, before
+// anything shows. Not just the address bar rewritten: the edge keeps a copy
+// per address, byte for byte, and a change purges only the page's own
+// addresses (publish.ts), so another address's copy can be months old. The
+// own one is one more request, from the edge's cache. Compared as the
+// browser has it: a browser keeps a path's escapes as they are and escapes
+// only what encodeURIComponent escapes too (cityPath), so the own address
+// compares equal once there: no loop.
+export const withOwnAddress = (html: string, urlPath: string) => {
+  const at = html.indexOf("<head>");
+  if (at < 0) throw new Error("withOwnAddress: no <head> in the page");
+  const p = JSON.stringify(urlPath).replace(/</g, "\\u003c");
+  const script = `<script>if(location.pathname!==${p})location.replace(${p}+location.search+location.hash)</script>`;
+  return html.slice(0, at + 6) + script + html.slice(at + 6);
 };
 export const HTML = { contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=0, must-revalidate" };
 export const RSC = { contentType: "text/x-component", cacheControl: "public, max-age=0, must-revalidate" };

@@ -59,10 +59,30 @@ describe("rebuild", () => {
 });
 
 describe("page files", () => {
-  it("pageKeys: three keys from the decoded URL path", () => {
-    expect(P.pageKeys("/city/123/S%C3%A3o-Paulo")).toEqual({
-      html: "city/123/São-Paulo.html", rsc: "city/123/São-Paulo.rsc", tree: "city/123/São-Paulo.segments/_tree.segment.rsc",
+  it("pageKeys: three keys from the city's id alone", () => {
+    expect(P.pageKeys("R123")).toEqual({
+      html: "city/R123.html", rsc: "city/R123.rsc", tree: "city/R123.segments/_tree.segment.rsc",
     });
+    expect(P.redirectKey("-1.5,36.8")).toBe("city/-1.5,36.8.html");
+  });
+  it("withOwnAddress: first in the head, to the page's own address from any other", () => {
+    const html = P.withOwnAddress("<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head></html>", "/city/R1/S%C3%A3o-Paulo");
+    expect(html.startsWith("<!DOCTYPE html><html><head><script>")).toBe(true);
+    const script = html.match(/<script>(.*?)<\/script>/)![1]!;
+    const run = (pathname: string, search = "", hash = "") => {
+      let to: string | null = null;
+      new Function("location", script)({ pathname, search, hash, replace: (u: string) => (to = u) });
+      return to;
+    };
+    expect(run("/city/R1/S%C3%A3o-Paulo")).toBe(null);
+    expect(run("/city/R1")).toBe("/city/R1/S%C3%A3o-Paulo");
+    expect(run("/city/R1/S", "?x=1", "#y")).toBe("/city/R1/S%C3%A3o-Paulo?x=1#y");
+    expect(run("/city/R1/s%c3%a3o-Paulo")).toBe("/city/R1/S%C3%A3o-Paulo"); // another copy at the edge
+    const apos = P.withOwnAddress("<head>", "/city/R2/Reggio-nell'Emilia").match(/<script>(.*?)<\/script>/)![1]!;
+    const go = (pathname: string) => { let to = null; new Function("location", apos)({ pathname, search: "", hash: "", replace: (u: string) => (to = u) }); return to; };
+    expect(go("/city/R2/Reggio-nell'Emilia")).toBe(null);
+    expect(go("/city/R2/Reggio-nell%27Emilia")).toBe("/city/R2/Reggio-nell'Emilia");
+    expect(P.withOwnAddress("<head>", "/city/R1/</script>")).not.toContain("</script></script>");
   });
   it("stubHtml escapes its target", () => {
     expect(P.stubHtml('/?a="<x>&')).toContain('url=/?a=&quot;&lt;x>&amp;"');

@@ -45,7 +45,9 @@ export function keyFor(pathname: string, headers: Headers) {
     path = pathname;
   }
   path = path.replace(/(.)\/$/, "$1");
-  const page = STATIC[path] ?? (path.startsWith("/city/") ? path.slice(1) : null);
+  // A city page by its id alone: /city/<id> and /city/<id>/<any name> are
+  // one page (hybrid/app/_hybrid/pages.ts pageKeys; the zone's rules).
+  const page = STATIC[path] ?? (path.startsWith("/city/") ? `city/${path.slice(6).split("/")[0]}` : null);
   if (page === null) return path.slice(1); // the build's files, the map files
   if (headers.get("rsc") !== "1") return `${page}.html`;
   const segment = headers.get("next-router-segment-prefetch");
@@ -66,6 +68,9 @@ export default {
     }
     if (env.WRITER_ONLY === "1") return new Response("Not found", { status: 404 });
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+    // The old app's /?city=<id> (a Single Redirect rule): the page at that id.
+    const city = url.pathname === "/" ? url.searchParams.get("city") : null;
+    if (city) return new Response(null, { status: 301, headers: { location: `/city/${encodeURIComponent(city).replaceAll("%2C", ",")}` } });
     const key = keyFor(url.pathname, request.headers);
     const obj = await env.PAGES.get(key);
     if (!obj) {
@@ -167,8 +172,8 @@ async function list(request: Request, env: Env, q: URLSearchParams): Promise<Res
 // 10 ms. A batch over the CPU limit is answered with an error by the
 // platform, with some of its files written and some not: the caller then
 // sends each file alone, where a write that had landed answers 412.
-export const BATCH_MAX_OPS = 40;
-export const BATCH_MAX_BYTES = 24 * 1024 * 1024;
+const BATCH_MAX_OPS = 40;
+const BATCH_MAX_BYTES = 24 * 1024 * 1024;
 type BatchOp = { op: "get"; key: string } | ({ op: "put"; key: string; size: number } & PutOptions);
 type BatchResult = { status: number; etag?: string; size?: number; error?: string };
 

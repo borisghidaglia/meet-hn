@@ -161,14 +161,14 @@ export async function pagesStep<C extends City>(store: Store, cities: C[], r: Re
   const sleep = o.sleep ?? ((ms: number) => new Promise((res) => setTimeout(res, ms)));
   let rendered = 0, stubs = 0, redone = 0, written = 0, unchanged = 0;
   const noData: string[] = [];
-  const keysOf = (c: C) => P.pageKeys(r.cityPath(c));
+  const keysOf = (c: C) => P.pageKeys(c.id);
 
   // One city alone, as every city was done before: used for a city whose
   // write was refused or whose data or zoom moved (from try 2: a redo), and
   // for the few the pass below leaves aside (from try 1).
   const alone = async (c: C, from: number) => {
     const urlPath = r.cityPath(c);
-    const keys = P.pageKeys(urlPath);
+    const keys = P.pageKeys(c.id);
     const geo = r.cityGeo(c);
     for (let tries = from; tries <= MAX_TRIES; tries++) {
       if (tries > 1) await sleep(300 * tries + Math.random() * 300);

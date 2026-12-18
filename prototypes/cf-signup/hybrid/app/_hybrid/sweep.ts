@@ -29,25 +29,21 @@ const PER_SWEEP = 25;
 
 // --- the one-off notes ---
 
-// A page id that merged into another: one hop to the page it is now. Live, a
-// Bulk Redirect (LISTS_API); without one (the test), a file at the old URL's
-// key that points there.
+// A page id that merged into another: one hop to the page it is now, a file
+// where its page was (pages.ts pageKeys; as the deploy's "redirects" step).
 async function redirect(from: string, to: string) {
   const target = await getCityFromDb(to);
   if (!target) return;
-  if (!process.env.LISTS_API) {
-    const key = `city/${from}.html`;
-    for (let tries = 1; tries <= 5; tries++) {
-      if (await store.put(key, P.stubHtml(cityPath(target)), P.HTML, await store.head(key))) return purge([siteUrl(`/city/${encodeURIComponent(from)}`)]);
-      await new Promise((r) => setTimeout(r, 300 * tries));
+  if (await getCityFromDb(from)) return; // a live page again: it wins
+  const keys = P.pageKeys(from);
+  for (let tries = 1; tries <= 5; tries++) {
+    if (await store.put(keys.html, P.stubHtml(cityPath(target)), P.HTML, await store.head(keys.html))) {
+      await Promise.all([keys.rsc, keys.tree].map(async (k) => ((await store.head(k)) ? store.del(k) : null)));
+      return purge([siteUrl(`/city/${encodeURIComponent(from)}`)]);
     }
-    throw new Error(`redirect ${from}: not settled`);
+    await new Promise((r) => setTimeout(r, 300 * tries));
   }
-  const r = await fetch(process.env.LISTS_API, {
-    method: "POST", headers: { "content-type": "application/json" }, cache: "no-store",
-    body: JSON.stringify([{ redirect: { source_url: `meet.hn/city/${encodeURIComponent(from)}`, target_url: `https://meet.hn${cityPath(target)}`, status_code: 301 } }]),
-  });
-  if (!r.ok) throw new Error(`redirect list: ${r.status}`);
+  throw new Error(`redirect ${from}: not settled`);
 }
 
 async function runOneOff(m: Exclude<Mark, { kind: "page" }>) {

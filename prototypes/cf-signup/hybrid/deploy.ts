@@ -15,7 +15,11 @@
 //      page. Each file is written on condition it is still the version read
 //      before its data, so a sign-up's newer publish is never overwritten
 //      (that city is redone from its newer data file);
-//   5. the site's whole host purged from the CDN (pages are cached there for
+//   5. a redirect file for each old id (the table's REDIRECT rows: merged
+//      pages, ids from before the OSM migration, the ids of old bio links)
+//      where its page would be (city/<old id>.html, pages.ts pageKeys), to
+//      the page it is now; never over a live page's id;
+//   6. the site's whole host purged from the CDN (pages are cached there for
 //      a year and purged one by one on change: without this a deploy's pages
 //      would wait for their next sign-up). PURGE_API (the zone's purge_cache
 //      URL), PURGE_TOKEN and SITE_HOST; locally (no Cloudflare) nothing to do.
@@ -54,7 +58,7 @@ const APP = ".hybrid-app";
 const SERVER = `${APP}/.next/server/app`;
 const EDGE = process.env.EDGE ?? "http://localhost:8796";
 const TOKEN = process.env.SHIM_TOKEN ?? "local-dev-only";
-const STEPS = new Set((process.argv[2] ?? "assets,map,data,pages,purge").split(","));
+const STEPS = new Set((process.argv[2] ?? "assets,map,data,pages,redirects,purge").split(","));
 const { DYNAMODB_ENDPOINT = "", DYNAMODB_TABLE = "" } = process.env;
 const TEST = process.env.TARGET === "test";
 const PROD = process.env.TARGET === "prod";
@@ -336,11 +340,48 @@ if (STEPS.has("pages")) {
       const html = r.renderCityPage({ ...c, hackers: members.length, lat: geo?.lat ?? 0, lon: geo?.lon ?? 0, ...(zoom === undefined ? {} : { zoom }) }, members);
       const rsc = lib.flightOf(html);
       if (rsc === null) throw new Error(`render ${urlPath}: no flight in the HTML`);
-      return { html, rsc, tree: r.routeTree(urlPath) };
+      return { html: P.withOwnAddress(html, urlPath), rsc, tree: r.routeTree(urlPath) };
     },
   });
   if (noData.length) throw new Error(`no data file for ${noData.length} cities with members (run the "data" step): ${noData.slice(0, 5).join(", ")}`);
   log({ step: "pages", ...out });
+}
+
+// --- 5. a redirect file at each old id ---
+if (STEPS.has("redirects")) {
+  step = "redirects";
+  const rows: { entityId: string; to: string }[] = await query({ KeyConditionExpression: "entityType = :r", ExpressionAttributeValues: { ":r": "REDIRECT" } });
+  const live = new Map(cities.map((c) => [c.id as string, c]));
+  const files: (PutFile & { from: string })[] = [];
+  let onLivePage = 0, noTarget = 0;
+  for (const row of rows) {
+    if (live.has(row.entityId)) { onLivePage++; continue; } // its page is there: it wins
+    const target = live.get(row.to);
+    if (!target) { noTarget++; continue; }
+    files.push({ from: row.entityId, key: P.redirectKey(row.entityId), body: P.stubHtml(lib.cityPath(target)), meta: P.HTML });
+  }
+  // An old id with an apostrophe or a bracket ("it-Reggio-nell'Emilia",
+  // "fr-Lille)"): HN ends a link there, so bios link to the part before it.
+  // That part too, when it is no other id and no two old ids share it.
+  const ids = new Set(rows.map((row) => row.entityId));
+  const cuts = new Map<string, (typeof files)[number] | null>();
+  for (const f of [...files]) {
+    const cut = f.from.split(/['()]/)[0]!;
+    if (cut === f.from || !cut || live.has(cut) || ids.has(cut)) continue;
+    const had = cuts.get(cut);
+    cuts.set(cut, had === undefined ? { ...f, from: cut, key: P.redirectKey(cut) } : had && had.body === f.body ? had : null);
+  }
+  for (const f of cuts.values()) if (f) files.push(f);
+  // A merged page's navigation files go with it: an old id answers with the redirect only.
+  const others = files.flatMap((f) => { const k = P.pageKeys(f.from); return [k.rsc, k.tree]; });
+  const there = await listFor(store, [...files.map((f) => f.key), ...others]);
+  const changed = files.filter((f) => !same(there.get(f.key), f)).map(({ from, ...f }) => f);
+  // Unconditional: only the sweep's redirect writes these, with the same content.
+  const ok = await putMany(changed);
+  if (ok.includes(false)) throw new Error("redirects: a write was refused");
+  const gone = others.filter((k) => there.has(k));
+  await pool(gone, 4, (k) => del(k));
+  log({ step: "redirects", rows: rows.length, files: files.length, cutShort: [...cuts.values()].filter(Boolean).length, written: changed.length, onLivePage, noTarget, removed: gone.length });
 }
 
 if (STEPS.has("purge")) {

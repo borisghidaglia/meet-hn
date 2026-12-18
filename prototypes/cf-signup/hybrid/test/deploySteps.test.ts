@@ -72,7 +72,7 @@ const entry = (username: string, updatedAt = 1): P.Entry => ({ username, socials
 let revs = 0;
 const membersFile = (cityId: string, names: string[]) => JSON.stringify({ v: 1, cityId, builtAt: 1, rev: `r${++revs}`, members: names.map((n) => entry(n)) } satisfies P.MembersFile);
 const countsFile = (near: number, updatedAt: number) => JSON.stringify({ updatedAt, counts: { near }, added: [] } satisfies CountsFile);
-const keys = (c: C) => P.pageKeys(`/city/${c.id}/${c.name}`);
+const keys = (c: C) => P.pageKeys(c.id);
 const zoomIn = (s: FakeStore) => (JSON.parse(s.files.get(COUNTS)?.body ?? '{"counts":{}}') as CountsFile).counts.near ?? 0;
 
 // A publish, as one moment: the city's data file (a new version) and its
