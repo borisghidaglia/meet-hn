@@ -228,7 +228,11 @@ function linkPrefixes(social: RegularSocial): string[] {
 // The rest of a link to the social's profile, without its scheme and prefix
 // ("https://www.linkedin.com/in/alice" → "alice"); undefined if it isn't one.
 function afterLinkPrefix(social: RegularSocial, value: string) {
-  const v = value.replace(SCHEME, "");
+  let v = value.replace(SCHEME, "");
+  // Another address of the same profile (pl.linkedin.com, m.youtube.com):
+  // read as the social's own domain.
+  const host = v.split("/", 1)[0]!;
+  if (social.otherHosts?.test(host)) v = social.allowedDomains[0] + v.slice(host.length);
   const lower = v.toLowerCase();
   const prefix = linkPrefixes(social).find((p) => lower.startsWith(p.toLowerCase()));
   return prefix === undefined ? undefined : v.slice(prefix.length);
@@ -715,6 +719,7 @@ export const supportedSocials = [
       </p>
     ),
     allowedDomains: ["linkedin.com", "www.linkedin.com"],
+    otherHosts: /^[a-z]{2}\.linkedin\.com$/i, // a country's site
     rootUrl: "linkedin.com/in",
     logo: (
       <svg
@@ -1095,6 +1100,7 @@ export const supportedSocials = [
       </p>
     ),
     allowedDomains: ["x.com", "www.x.com", "twitter.com", "www.twitter.com"],
+    otherHosts: /^mobile\.(x|twitter)\.com$/i,
     logo: (
       <svg
         className="h-4 w-4"
@@ -1137,6 +1143,7 @@ export const supportedSocials = [
     name: "YouTube",
     idReadableName: "@handle",
     allowedDomains: ["youtube.com", "www.youtube.com"],
+    otherHosts: /^m\.youtube\.com$/i,
     exampleUrl: (
       <p>
         youtube.com/<u>@handle</u>
@@ -1219,6 +1226,9 @@ type RegularSocial = {
   exampleUrl: React.JSX.Element;
   idReadableName: string;
   rootUrl?: string;
+  // Hosts a pasted link to a profile may have besides allowedDomains, read as
+  // allowedDomains[0] when stripping it (never accepted as a link's own host).
+  otherHosts?: RegExp;
 };
 
 type PrefixedSocial = {

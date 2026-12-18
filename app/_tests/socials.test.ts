@@ -40,6 +40,11 @@ describe("the form saves a pasted link as the username", () => {
     ["Website", "https://example.com/blog", "example.com/blog"],
     ["XMPP", "xmpp:alice@example.org", "xmpp:alice@example.org"],
     ["Matrix", "https://matrix.to/#/@alice:matrix.org", "matrix:@alice:matrix.org"],
+    ["LinkedIn", "https://pl.linkedin.com/in/alice", "linkedin.com/in/alice"], // a country's site
+    ["YouTube", "https://m.youtube.com/@alice", "youtube.com/@alice"],
+    ["X/Twitter", "https://mobile.twitter.com/alice", "x.com/alice"],
+    ["Bluesky", "https://go.bsky.app/AbC", "bsky.app/profile/https://go.bsky.app/AbC"], // not a profile: as typed
+    ["Github", "https://gist.github.com/alice", "github.com/https://gist.github.com/alice"], // not a profile: as typed
     // A link pasted twice, or after the social's own link.
     ["LinkedIn", "linkedin.com/in/https://www.linkedin.com/in/alice", "linkedin.com/in/alice"],
   ] as [Social["name"], string, string][])("%s: %s → %s", (name, typed, saved) => {
@@ -92,6 +97,7 @@ describe("the form saves a pasted link as the username", () => {
 describe("a doubled link is repaired when read", () => {
   it.each([
     ["linkedin.com/in/https://www.linkedin.com/in/alice", "LinkedIn", "linkedin.com/in/alice"],
+    ["linkedin.com/in/https://pl.linkedin.com/in/alice", "LinkedIn", "linkedin.com/in/alice"],
     ["linkedin.com/in/https:/www.linkedin.com/in/alice/", "LinkedIn", "linkedin.com/in/alice"],
     ["linkedin.com/in/www.linkedin.com/in/alice", "LinkedIn", "linkedin.com/in/alice"],
     ["linkedin.com/in/linkedin.com/in/https://linkedin.com/in/alice", "LinkedIn", "linkedin.com/in/alice"],
@@ -112,6 +118,7 @@ describe("a doubled link is repaired when read", () => {
       "github.com/alice/repo",
       "x.com/alice?s=21",
       "github.com/https", // a name, not a link
+      "pl.linkedin.com/in/alice", // its own country site, as it was
       "github.com/https://www.linkedin.com/in/alice", // another site's link: not guessed
     ])
       expect(one(line)).toEqual({ name: expect.any(String), value: line, href: new URL(`https://${line}`).href });
