@@ -60,13 +60,20 @@ export const toRow = (u: DbUser | undefined | null): P.Row | null =>
 // by the URL visitors ask for, not the key it is rewritten to.
 const site = () => process.env.SITE_HOST ?? "meet.hn";
 export const siteUrl = (urlPath: string) => `https://${site()}${urlPath}`;
+// Each file twice: as asked plainly, and as asked with the site's Origin. The
+// map's files are preloaded with crossorigin (next/MapComponent.tsx), so the
+// browser sends Origin, and Cloudflare keeps that answer under its own cache
+// key: a purge by URL alone leaves it, cached for a year (the map showed a
+// count from before the last sign-ups).
+export const purgeFiles = (files: string[], origin: string) =>
+  files.flatMap((url) => [url, { url, headers: { Origin: origin } }]);
 export async function purge(files: string[]) {
   if (!process.env.PURGE_API) return; // local: no cache in front
   if (!files.every((f) => f.startsWith(`https://${site()}/`))) throw new Error("purge: not this site's URL");
   const r = await fetch(process.env.PURGE_API, {
     method: "POST", cache: "no-store",
     headers: { "content-type": "application/json", ...(process.env.PURGE_TOKEN ? { authorization: `Bearer ${process.env.PURGE_TOKEN}` } : {}) },
-    body: JSON.stringify({ files }),
+    body: JSON.stringify({ files: purgeFiles(files, `https://${site()}`) }),
   });
   if (!r.ok) throw new Error(`purge: ${r.status}`);
 }
