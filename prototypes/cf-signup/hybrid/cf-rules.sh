@@ -13,6 +13,9 @@
 #     CORS on every api.meet.hn answer, so the forms can read a rate-limit 429;
 #   - cache: everything on meet.hn cached a year at the edge (purged on
 #     change), RSC answers a minute, 404s a minute, query string ignored;
+#   - firewall: members/<id>.json and _hybrid/* blocked on the site (only the
+#     API reads them, through the writer); a member's data never sits in the
+#     edge cache after a delete;
 #   - rate limit: per IP and colo, 3 requests / 10 s on sign-up, delete, feedback;
 #   - SSL Full (strict), Always Use HTTPS.
 # Secrets from the environment, never printed:
@@ -81,6 +84,9 @@ rules_for() {
     {description: "meet.hn: the old app'"'"'s /?city=<id>, to /city/<id> (an old id: its redirect file there)", expression: "\($h) and http.request.uri.path eq \"/\" and any(http.request.uri.args[\"city\"][*] ne \"\")", action: "redirect",
      action_parameters: {from_value: {status_code: 301, preserve_query_string: false, target_url: {expression: "concat(\"https://\($site)/city/\", http.request.uri.args[\"city\"][0])"}}}}
   ]' ;;
+  http_request_firewall_custom) jq -n --arg h "$H" '[
+    {description: "meet.hn: the data files and templates only the API reads (members/<id>.json, _hybrid/*) are not served", expression: "\($h) and (starts_with(lower(url_decode(http.request.uri.path)), \"/members/\") or starts_with(lower(url_decode(http.request.uri.path)), \"/_hybrid/\"))", action: "block"}
+  ]' ;;
   http_ratelimit) jq -n --arg api "$API" '[
     {description: "api.meet.hn: per-IP limit on sign-up, delete and feedback", action: "block",
      expression: "(http.host eq \"\($api)\" and http.request.uri.path in {\"/api/sign-up\" \"/api/delete\" \"/api/feedback\"})",
@@ -95,7 +101,7 @@ cf() { # method path [body file]; the token on stdin, never on the command line
 
 fail=0
 # PHASES: only these (space separated), e.g. while the token lacks one.
-for phase in ${PHASES:-http_request_transform http_request_late_transform http_response_headers_transform http_request_cache_settings http_request_dynamic_redirect http_ratelimit}; do
+for phase in ${PHASES:-http_request_transform http_request_late_transform http_response_headers_transform http_request_cache_settings http_request_dynamic_redirect http_request_firewall_custom http_ratelimit}; do
   body=$(mktemp); trap 'rm -f "$body"' EXIT
   rules_for $phase | jq '{rules: .}' > "$body"
   if [[ "$DRY" == --dry-run ]]; then echo "$phase: $(jq '.rules|length' "$body") rules (dry run)"; continue; fi
