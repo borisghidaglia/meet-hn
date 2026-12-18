@@ -33,7 +33,7 @@ import { landsOn, redirectWrites } from "@/app/_lib/resolvePlace";
 import { alert } from "@/app/_hybrid/alerts";
 import { readJson, reply } from "@/app/_hybrid/http";
 import { limitMessage, limitWrite, readLimit } from "@/app/_hybrid/limits";
-import { Mark, MarkItem, noteItem } from "@/app/_hybrid/notes";
+import { getNote, Mark, MarkItem, noteItem, pageNoteId } from "@/app/_hybrid/notes";
 import { isOsmBusy, OSM_BUSY_MESSAGE } from "@/app/_hybrid/osm";
 import { mapListNow, NOT_PUBLISHED, publishCities, reportFailed } from "@/app/_hybrid/publish";
 import { finishOneOffs, maybeSweep } from "@/app/_hybrid/sweep";
@@ -93,10 +93,16 @@ export async function POST(req: Request) {
   const landing = landingPath(cityPath(city), user.username);
 
   // 2. A resubmit that changes nothing writes nothing. Its city is published
-  //    if it still owes something (a retry after a publish that gave up), so
-  //    the landing page holds the user.
+  //    only if it still owes this person (a retry after a publish that gave
+  //    up), so the landing page holds them. Otherwise one read and no writer
+  //    request: resubmits come before the profile's limit, so they must stay
+  //    cheap (each publish costs several writer requests).
   const existing = await getUserFromDb(user.username);
   if (existing?.cityId === plan.pageId && existing.about === about && !plan.create && !plan.redirect) {
+    if (!(await getNote(pageNoteId(existing.cityId, existing.username)))) {
+      lap("total");
+      return reply({ success: true, landing, unchanged: true, published: [], ms });
+    }
     const [p] = await publishCities([existing.cityId]);
     lap("total");
     if (!p!.ok) {
