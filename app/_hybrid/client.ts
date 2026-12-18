@@ -23,7 +23,7 @@ class CallError extends Error {
 }
 
 type FormState = { success: boolean; message: string } | undefined;
-// Cloudflare's rate limit (3 tries in 10 s per IP): its 429 is readable here
+// Cloudflare's rate limit (8 requests in 10 s per IP, lookups included): its 429 is readable here
 // because the zone's response-header rule adds CORS to every API answer (hosting/cf-rules.sh).
 const TOO_MANY = "Too many tries, please wait a few seconds and try again.";
 

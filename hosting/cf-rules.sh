@@ -15,7 +15,9 @@
 #   - firewall: members/<id>.json and _hybrid/* blocked on the site (only the
 #     API reads them, through the writer); a member's data never sits in the
 #     edge cache after a delete;
-#   - rate limit: per IP and colo, 3 requests / 10 s on sign-up, delete, feedback;
+#   - rate limit: per IP and colo, 8 requests / 10 s on sign-up, delete,
+#     feedback and lookup together (the Free plan has one rule; the form
+#     makes a few lookups while it is filled in, so 3 would refuse a sign-up);
 #   - SSL Full (strict), Always Use HTTPS.
 # Secrets from the environment, never printed:
 #   CF_TOKEN (zone rulesets and settings: edit), EDGE_HEADER_SECRET (as the
@@ -87,9 +89,9 @@ rules_for() {
     {description: "meet.hn: the data files and templates only the API reads (members/<id>.json, _hybrid/*) are not served", expression: "\($h) and (starts_with(lower(url_decode(http.request.uri.path)), \"/members/\") or starts_with(lower(url_decode(http.request.uri.path)), \"/_hybrid/\"))", action: "block"}
   ]' ;;
   http_ratelimit) jq -n --arg api "$API" '[
-    {description: "api.meet.hn: per-IP limit on sign-up, delete and feedback", action: "block",
-     expression: "(http.host eq \"\($api)\" and http.request.uri.path in {\"/api/sign-up\" \"/api/delete\" \"/api/feedback\"})",
-     ratelimit: {characteristics: ["ip.src", "cf.colo.id"], period: 10, requests_per_period: 3, mitigation_timeout: 10}}
+    {description: "api.meet.hn: per-IP limit on sign-up, delete, feedback and lookup", action: "block",
+     expression: "(http.host eq \"\($api)\" and http.request.uri.path in {\"/api/sign-up\" \"/api/delete\" \"/api/feedback\" \"/api/lookup\"})",
+     ratelimit: {characteristics: ["ip.src", "cf.colo.id"], period: 10, requests_per_period: 8, mitigation_timeout: 10}}
   ]' ;;
   esac
 }

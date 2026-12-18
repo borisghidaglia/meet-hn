@@ -4,7 +4,7 @@
 //   {kind: "pick", pickId}   → the page this pick lands on (resolvePick) or null
 // No HN check here (nothing is written). "pick" can call Nominatim, at most
 // once a second for the whole site (app/_hybrid/osm.ts). Cloudflare's
-// rate-limit rule doesn't cover this route yet (hosting/README.md).
+// rate-limit rule covers this route with the forms' (hosting/cf-rules.sh).
 
 import { resolvePick } from "@/app/_db/resolvePick";
 import { getCity } from "@/app/_db/City";

@@ -77,8 +77,11 @@ calls `/api/alerts`). Kinds: `failed`, `recovered`, `mismatch`, `countFixed`,
 
 ## Protections
 
-- Cloudflare's free rate-limit rule: per IP, 3 requests / 10 s on sign-up,
-  delete and feedback. `/api/lookup` is not covered yet (to do).
+- Cloudflare's free rate-limit rule (the plan's only one): per IP, 8 requests
+  / 10 s on sign-up, delete, feedback and lookup together. The form makes a
+  few lookups while it is filled in, so a lower limit would refuse sign-ups.
+- An unchanged resubmit costs one read: it publishes only if the person's page
+  is still owed.
 - api.meet.hn is only reachable through Cloudflare: the Vercel firewall denies
   requests without the edge header the zone adds (`EDGE_HEADER_SECRET`).
 - The HN check before any write, the per-profile limit, a 4 KB body cap (`http.ts`).
@@ -228,7 +231,6 @@ refuse to mix targets.
 - Unknown addresses show R2's own "Object not found" page, not the map: the
   zone has no Custom Error Rule serving `_not-found.html` (the local stand-in
   does it). `app/_tests/playwright/notFound.test.ts` fails until it exists.
-- `/api/lookup` isn't covered by Cloudflare's rate-limit rule.
 
 - Serve the API at meet.hn/api (same origin) instead of api.meet.hn: no CORS
   preflight concerns, one hostname. Likely a Worker route that forwards to
