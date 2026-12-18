@@ -53,7 +53,7 @@ APP=.hybrid-app
 rm -rf $APP && mkdir $APP
 git -C ../.. archive "$COMMIT" | tar -x -C $APP
 rm -f $APP/.env*
-cp next/MapComponent.tsx next/MapFromFiles.tsx hybrid/components/SlowNote.tsx hybrid/components/Turnstile.tsx $APP/components/
+cp next/MapComponent.tsx next/MapFromFiles.tsx next/mapList.ts hybrid/components/SlowNote.tsx hybrid/components/Turnstile.tsx $APP/components/
 cp -R hybrid/app/. $APP/app/
 cp hybrid/proxy.ts hybrid/vercel.json $APP/
 # This build's id: its pages' template on R2 is _hybrid/template-<id>.json
