@@ -7,7 +7,8 @@ import "server-only";
 // A sign-up never moves or re-keys a page (docs/adr/0002 decision 15): the
 // person joins the page they picked, or the one their pick provably is. Only
 // the pick is looked up; a page's own OSM object is never checked here.
-// Outdated pages are found by scripts/places/osmCheck.ts and fixed by hand.
+// Outdated pages are found and fixed by hand (the check script,
+// scripts/places/osmCheck.ts, is in git history at 27e800f).
 
 import { City } from "@/app/_db/schema";
 import { containingCity, loadDirectory, lookupOsm, placeToCity } from "@/app/_db/Place";

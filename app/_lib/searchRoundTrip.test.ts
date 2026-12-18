@@ -1,8 +1,8 @@
 // Search round-trip: for every merged page (and the ones people complained
 // about), replay what a newcomer got when searching its name, and check where
-// each result would land at sign-up. Real Nominatim responses, recorded by
-//   npm run script scripts/recordSearchRoundTrip.ts
-// so this runs offline; re-record after the pipeline to test against today's OSM.
+// each result would land at sign-up. Real Nominatim responses, recorded once
+// (by scripts/recordSearchRoundTrip.ts, in git history at 27e800f), so this
+// runs offline. To test against today's OSM, restore that script and re-record.
 
 import { describe, expect, it } from "vitest";
 

@@ -1,5 +1,9 @@
 # 0001 — Stable OSM place identity for locations
 
+> **Note (2026-12-18):** the scripts and files named below that are no
+> longer in the repo were removed once the migration was done. They are in
+> git history at `27e800f`.
+
 - Status: Accepted
 - Date: 2026-06-29
 

@@ -5,10 +5,9 @@ import "server-only";
 // (If-Match; If-None-Match: * for a new file): a write that lost a race to a
 // newer one is refused (412), and its caller redoes the file from fresh data.
 //
-// Locally, R2 is the edge Worker's dev-only /__s3 (hosting/writer/edge.ts), which keeps
-// these semantics on the R2 binding. Deployed, the same calls go to R2's S3
-// API (PutObject with If-Match / If-None-Match), signed with an R2 token
-// scoped to the one bucket: not built here.
+// The calls go to /__s3 on the writer Worker (hosting/writer/edge.ts), which
+// keeps these semantics on its R2 binding: deployed, the writer (R2_SHIM_URL,
+// with its token); locally, the edge Worker, the same file.
 const BASE = () => process.env.R2_SHIM_URL!;
 const auth = () => ({ authorization: `Bearer ${process.env.R2_SHIM_TOKEN}` });
 const url = (key: string) => `${BASE()}/__s3/${encodeURIComponent(key)}`;

@@ -1,5 +1,6 @@
 // Place-name comparison shared by the sign-up resolver (app) and the
-// migration pipeline (scripts/osmMatch.ts), so both apply the same rule.
+// 2026 migration pipeline (scripts/osmMatch.ts, in git history at 27e800f),
+// so both applied the same rule.
 
 export const normName = (s: string) =>
   s

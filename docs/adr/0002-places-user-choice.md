@@ -1,5 +1,9 @@
 # 0002 — Users choose where they land; correction over classification
 
+> **Note (2026-12-18):** the scripts and files named below that are no
+> longer in the repo were removed once the migration was done. They are in
+> git history at `27e800f`.
+
 - Status: Accepted (not implemented yet)
 - Date: 2026-11-16
 - Builds on: [0001](0001-osm-place-identity.md)

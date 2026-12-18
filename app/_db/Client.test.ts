@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// The app's database client under LOCAL_ONLY=1 (local-area/run.sh, the sign-up
+// The app's database client under LOCAL_ONLY=1 (hosting/build.sh for a local build, the
 // e2e tests): it refuses to load unless the endpoint is local and the table a
 // local copy, so a local server can never write to production (.env.local
 // holds real keys and the live table's name for anything left unset).

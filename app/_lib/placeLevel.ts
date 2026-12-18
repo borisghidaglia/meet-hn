@@ -1,5 +1,6 @@
 // What a city page can be. Shared by the sign-up (app/_db/signUpPlan.ts) and
-// the city pipeline (scripts/osmMatch.ts). No I/O, unit-tested.
+// the 2026 city migration (scripts/osmMatch.ts, in git history at 27e800f).
+// No I/O, unit-tested.
 
 import { Place } from "./nominatim";
 

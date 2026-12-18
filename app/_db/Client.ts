@@ -8,7 +8,7 @@ import { TABLE } from "@/app/_hybrid/target.generated";
 // DYNAMODB_ENDPOINT (e.g. http://localhost:8765) points the app at a local
 // DynamoDB for previews; unset in every deployed environment.
 //
-// LOCAL_ONLY=1 (local-area/run.sh, the sign-up e2e tests) is a promise that
+// LOCAL_ONLY=1 (hosting/build.sh for a local build, the e2e tests) is a promise that
 // this server never reaches production: it refuses to start unless the
 // endpoint is a local one and the table a local copy. .env.local holds real
 // keys and a real table name for anything left unset.

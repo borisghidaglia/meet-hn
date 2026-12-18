@@ -92,8 +92,9 @@ export const getRedirect = async (id: string) => {
 // Server-side re-fetch of an OSM object (never trust what the browser sent).
 // null = Nominatim has nothing for it. Never read that as "deleted": an
 // object whose tags were vandalised drops out of Nominatim too (Milan,
-// 2026-11-17). Whether an object still exists is asked of the OSM API, by
-// scripts/places/osmCheck.ts only.
+// 2026-11-17). Whether an object still exists is asked of the OSM API, and
+// only by hand (the check script, scripts/places/osmCheck.ts, is in git
+// history at 27e800f).
 export const lookupOsm = unstable_cache(
   async (key: string): Promise<Place | null> => {
     if (!OSM_KEY.test(key)) return null;

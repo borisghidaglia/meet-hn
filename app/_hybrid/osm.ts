@@ -1,9 +1,8 @@
 import "server-only";
 
 // Nominatim allows 1 request a second from the whole site, and the site is
-// many function instances. Before each server-side call (the live
-// app/_db/Place.ts lookupOsm and containingCity, patched by hosting/build.sh)
-// an instance takes the turn: one conditional write on a single item, which
+// many function instances. Before each server-side call (app/_db/Place.ts
+// lookupOsm and containingCity) an instance takes the turn: one conditional write on a single item, which
 // passes only when the last turn is at least SPACING_MS old. A taker that
 // loses waits for the next slot. After WAIT_MS it gives up with OsmBusy, and
 // the sign-up answers "try again" instead of queueing without end.
