@@ -37,9 +37,11 @@ export async function notifyUserAddition(
   const userClient = getClientUser({ ...user, createdAt: 0, updatedAt: 0 });
 
   const message = [
-    `User: [${user.username}](https://news.ycombinator.com/user?id=${user.username})`,
-    // In a MarkdownV2 link target, ")" and "\\" are escaped.
-    `City: [${city.name}, ${city.country}](https://meet.hn${cityPath(city).replace(/[)\\]/g, "\\$&")})`,
+    // A link's text is escaped like any text: Telegram refuses the whole
+    // message over one bare "_", "-" or "." in a name or a place. In a link
+    // target, only ")" and "\\" are escaped.
+    `User: [${escapeCharsForTelegramAPI(user.username)}](https://news.ycombinator.com/user?id=${escapeLinkTarget(user.username)})`,
+    `City: [${escapeCharsForTelegramAPI(`${city.name}, ${city.country}`)}](https://meet.hn${escapeLinkTarget(cityPath(city))})`,
     userClient.socials ? "Socials:" : undefined,
     ...Object.values(userClient.socials ?? {})
       .map((s) => (s.url !== undefined ? `- ${s.url}` : `- ${s.value}`))
@@ -66,11 +68,13 @@ export async function notifyUserDeletion(username: string) {
   );
 }
 
-// https://core.telegram.org/bots/api#markdownv2-style
+// https://core.telegram.org/bots/api#markdownv2-style ("\" too: a bare one
+// would escape the character after it).
 export const escapeCharsForTelegramAPI = (input: string) => {
-  const specialChars = /[_*\[\]()~`>#+=\-|{}\.!]/g;
+  const specialChars = /[_*\[\]()~`>#+=\-|{}\.!\\]/g;
   return input.replace(specialChars, "\\$&");
 };
+const escapeLinkTarget = (url: string) => url.replace(/[)\\]/g, "\\$&");
 
 // A new page that looks like an existing one but couldn't be proven the same:
 // created as its own page, logged as SUSPECTED_DUPLICATE for review.
