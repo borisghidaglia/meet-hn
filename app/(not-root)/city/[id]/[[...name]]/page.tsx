@@ -3,8 +3,7 @@ import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { Fragment, Suspense } from "react";
 import { QuestionMarkCircledIcon } from "@radix-ui/react-icons";
 
-import { getCities } from "@/app/_actions/getCities";
-import { getCity } from "@/app/_actions/getCity";
+import { getCities, getCity } from "@/app/_db/City";
 import { City, ClientUser } from "@/app/_db/schema";
 import { getRedirect } from "@/app/_db/Place";
 import { getUsers } from "@/app/_db/User";
@@ -36,12 +35,18 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
+const TEMPLATE_PAGES = ["N11212641962", "N2094662089", "R2833528", "R1544956", "R7902476"];
+
 export async function generateStaticParams() {
   const cities: City[] = await getCities();
 
-  // Only the URL the site links to (lib/cityPath.ts); the other forms are
-  // redirects, rendered on their first visit.
-  return cities.map((city) => ({
+  // Only a few pages: the deploy renders every city page from its data file
+  // (hosting/deploy.ts), with the template taken from these (the first, then
+  // pages that between them use every client module: hosting/renderer/ui-assets.ts
+  // checks each is there). A full prerender would read every city from the
+  // table at once and take its read capacity from the sign-ups.
+  // Only the URL the site links to (lib/cityPath.ts).
+  return cities.filter((city) => TEMPLATE_PAGES.includes(city.id)).map((city) => ({
     id: city.id,
     name: citySlug(city.name) ? [citySlug(city.name)] : [],
   }));

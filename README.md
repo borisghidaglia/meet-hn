@@ -2,6 +2,10 @@
 
 Meet the Hacker News community in your city.
 
+A Next.js app, served as a static site from Cloudflare R2, with its sign-up
+API on Vercel. How it is built, deployed and run: [hosting/README.md](hosting/README.md).
+Design decisions: [docs/adr](docs/adr).
+
 #### Acknowledgements (A-Z)
 
 [@eric-burel](https://github.com/eric-burel)

@@ -1,0 +1,9 @@
+{
+  "name": "meet-hn-hosting",
+  "private": true,
+  "type": "module",
+  "description": "Wrangler, to run and deploy the writer Worker (hosting/writer). Everything else here uses the root's packages.",
+  "devDependencies": {
+    "wrangler": "4.156.0"
+  }
+}

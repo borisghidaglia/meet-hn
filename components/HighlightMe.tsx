@@ -5,7 +5,7 @@ import { useEffect } from "react";
 
 import { ME_PARAM } from "@/app/_lib/landing";
 
-// After a sign-up or a move (app/_actions/addUser.tsx), the page opens with
+// After a sign-up or a move (app/api/sign-up), the page opens with
 // ?me=<username>: scroll to their row and highlight it for two seconds
 // (app/globals.css), then drop the parameter so a reload or a shared link
 // doesn't do it again.

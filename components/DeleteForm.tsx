@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 
-import { deleteUser } from "@/app/_actions/deleteUser";
+import { deleteUser } from "@/app/_hybrid/client";
 import { cn } from "@/app/_lib/utils";
 import { SubmitButton } from "@/components/SubmitButton";
 import { buttonVariants } from "@/components/ui/button";

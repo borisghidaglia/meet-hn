@@ -5,7 +5,7 @@ import { createContext, use, useState } from "react";
 // Where the sign-up form's pick lands, shown on the map (docs/adr/0002
 // decision 2): the map flies there, and either points at the existing page's
 // marker or, for a place with no page yet, drops a grey pin. The id is the
-// page's once the server has resolved the pick (app/_actions/resolvePick.ts),
+// page's once the server has resolved the pick (app/_db/resolvePick.ts),
 // the OSM object's before; lat/lon place the grey pin.
 export type PickedPlace = {
   id: string;

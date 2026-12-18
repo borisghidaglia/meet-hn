@@ -12,6 +12,7 @@ import { DIRECTORY_TAG } from "@/app/_db/City";
 import { docClient } from "@/app/_db/Client";
 import { City } from "@/app/_db/schema";
 import { cityGeo } from "@/app/_lib/geo";
+import { osmTurn } from "@/app/_hybrid/osm";
 import { lookupUrl, OSM_KEY, Place, reverseCityUrl, toPlace } from "@/app/_lib/nominatim";
 import { Directory, redirectWrites } from "@/app/_lib/resolvePlace";
 
@@ -96,6 +97,7 @@ export const getRedirect = async (id: string) => {
 export const lookupOsm = unstable_cache(
   async (key: string): Promise<Place | null> => {
     if (!OSM_KEY.test(key)) return null;
+    await osmTurn();
     const res = await fetch(lookupUrl([key]), { headers: { "User-Agent": UA } });
     if (!res.ok) throw new Error(`Nominatim lookup ${key}: HTTP ${res.status}`);
     const [r] = await res.json();
@@ -109,6 +111,7 @@ export const lookupOsm = unstable_cache(
 // Nominatim has none there.
 export const containingCity = unstable_cache(
   async (lat: number, lon: number): Promise<Place | null> => {
+    await osmTurn();
     const res = await fetch(reverseCityUrl(lat, lon), { headers: { "User-Agent": UA } });
     if (!res.ok) throw new Error(`Nominatim reverse ${lat},${lon}: HTTP ${res.status}`);
     const r = await res.json();

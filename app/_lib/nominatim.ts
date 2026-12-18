@@ -2,7 +2,7 @@
 // (browser) and the sign-up resolver (server) work with. Kept in one module so
 // the search round-trip test exercises exactly what users get.
 
-export const NOMINATIM = "https://nominatim.openstreetmap.org";
+export const NOMINATIM = process.env.NOMINATIM_API ?? "https://nominatim.openstreetmap.org";
 const PARAMS = "format=jsonv2&addressdetails=1&extratags=1&accept-language=en-US";
 
 // What the sign-up picker asks for while the user types.

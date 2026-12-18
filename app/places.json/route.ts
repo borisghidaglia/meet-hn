@@ -1,4 +1,4 @@
-import { getCities } from "@/app/_actions/getCities";
+import { getCities } from "@/app/_db/City";
 import type { KnownPlace } from "@/app/_lib/placeSearch";
 
 // meet.hn/places.json: every place with hackers, for the sign-up search

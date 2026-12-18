@@ -1,4 +1,3 @@
-import { VercelToolbar } from "@vercel/toolbar/next";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { preconnect } from "react-dom";
@@ -30,7 +29,6 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const shouldInjectToolbar = process.env.NODE_ENV === "development";
   // The mobile LCP element is a map tile: open its connection while the
   // page's JS is still downloading rather than once Leaflet asks for tiles.
   preconnect("https://tile.openstreetmap.org");
@@ -60,7 +58,6 @@ export default function RootLayout({
             </PickedPlaceProvider>
           </PendingCityProvider>
         </main>
-        {shouldInjectToolbar && <VercelToolbar />}
       </body>
       <GoogleAnalytics gaId="G-DWDYDS8TCD" />
     </html>

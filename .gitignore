@@ -36,6 +36,12 @@ yarn-error.log*
 # vercel
 .vercel
 
+# the site's build (hosting/build.sh) and what it generates
+/hosting/.hybrid-app*/
+/app/_hybrid/render.generated.js
+/hosting/node_modules/
+.wrangler/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

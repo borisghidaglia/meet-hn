@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 
-import { getUser } from "@/app/_actions/getUser";
+import { getUser } from "@/app/_hybrid/client";
 import { DbUser, FormCity } from "@/app/_db/schema";
 import { ME_PARAM } from "@/app/_lib/landing";
 import { MOVE_PARAM, MoveHere, PILL } from "@/components/MoveHere";

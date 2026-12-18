@@ -13,10 +13,7 @@ import {
   useState,
 } from "react";
 
-import { addUser } from "@/app/_actions/addUser";
-import { getCity } from "@/app/_actions/getCity";
-import { getUser } from "@/app/_actions/getUser";
-import { resolvePick } from "@/app/_actions/resolvePick";
+import { addUser, getCity, getUser, resolvePick } from "@/app/_hybrid/client";
 import { DbUser, FormCity } from "@/app/_db/schema";
 import { cn, debounce } from "@/app/_lib/utils";
 import { CitySelector } from "@/components/CitySelector";
@@ -35,6 +32,7 @@ import {
 } from "@/components/Socials";
 import { SocialSelector } from "@/components/SocialSelector";
 import { SubmitButton } from "@/components/SubmitButton";
+import { SlowNote } from "@/components/SlowNote";
 import { TagSelector } from "@/components/TagSelector";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -436,6 +434,7 @@ function SignUpFormClient() {
           {submitLabel}
         </SubmitButton>
       </div>
+      <SlowNote />
       {formState && Object.keys(formState).length > 0 && (
         <div className="text-sm text-red-800 md:max-w-[75%]">
           {formState.message}

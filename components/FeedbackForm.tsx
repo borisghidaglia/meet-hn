@@ -2,10 +2,11 @@
 
 import { useActionState } from "react";
 
-import { sendFeedback } from "@/app/_actions/sendFeedback";
+import { sendFeedback } from "@/app/_hybrid/client";
 import { HONEYPOT_FIELD } from "@/app/_lib/feedback";
 import { cn } from "@/app/_lib/utils";
 import { SubmitButton } from "@/components/SubmitButton";
+import { Turnstile } from "@/components/Turnstile";
 
 export function FeedbackForm() {
   const [formState, formAction] = useActionState(sendFeedback, undefined);
@@ -33,6 +34,7 @@ export function FeedbackForm() {
           />
         </label>
       </div>
+      <Turnstile />
       <div className="flex justify-between gap-2 self-end">
         {formState && Object.keys(formState).length > 0 && (
           <div

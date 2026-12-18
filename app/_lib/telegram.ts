@@ -5,8 +5,9 @@ import { getClientUser } from "@/app/_db/User.client";
 import { cityPath } from "@/app/_lib/cityPath";
 
 export async function sendMessage(chatId: string, message: string) {
+  if (process.env.TELEGRAM_OFF === "1") return { ok: true, off: true };
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
+  const url = `${process.env.TELEGRAM_API ?? `https://api.telegram.org/bot${botToken}`}/sendMessage`;
 
   const response = await fetch(url, {
     method: "POST",

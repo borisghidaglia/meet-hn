@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-import { getCities } from "@/app/_actions/getCities";
+import { getCities } from "@/app/_db/City";
 import { cityPath } from "@/app/_lib/cityPath";
 import { SITE_URL } from "@/app/_lib/site";
 

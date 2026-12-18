@@ -1,0 +1,37 @@
+# The PRODUCTION writer: the sign-up function's way to write the
+# site's bucket with R2's own conditional puts (hosting/writer/edge.ts /__s3, /__alarm
+# and /__email for the alerts, nothing else). No route: only its workers.dev
+# URL, behind SHIM_TOKEN. Its secrets (`wrangler secret put -c
+# wrangler.writer.prod.toml`): SHIM_TOKEN (the function's R2_SHIM_TOKEN),
+# ALERTS_SECRET (as the function's), ALERT_TO (the admin's address, verified
+# in Email Routing; never in this repo). Email needs Email Routing on meet.hn
+# (enabled once the zone is active).
+# The site itself is this bucket on meet.hn (an R2 custom domain), behind the
+# zone's rules.
+name = "meethn-writer"
+main = "edge.ts"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+WRITER_ONLY = "1"
+ALERTS_URL = "https://api.meet.hn/api/alerts"
+ALERT_FROM = "alerts@meet.hn"
+
+[[r2_buckets]]
+binding = "PAGES"
+bucket_name = "meethn-site"
+
+# The alert window's one-off alarm (hosting/writer/edge.ts AlertAlarm).
+[[durable_objects.bindings]]
+name = "ALARM"
+class_name = "AlertAlarm"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AlertAlarm"]
+
+# The admin's alert email: Email Routing on meet.hn, to the verified ALERT_TO.
+[[send_email]]
+name = "EMAIL"

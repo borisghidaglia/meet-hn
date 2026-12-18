@@ -1,6 +1,0 @@
-node_modules/
-.seed/
-.wrangler/
-# The hybrid build (hybrid/build.sh)
-/.hybrid-app/
-/.hybrid-app*/

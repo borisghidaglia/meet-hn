@@ -10,11 +10,11 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { addUser } from "@/app/_actions/addUser";
-import { getCity } from "@/app/_actions/getCity";
+import { addUser, getCity } from "@/app/_hybrid/client";
 import { City, DbUser, FormCity } from "@/app/_db/schema";
 import { aboutText } from "@/components/aboutText";
 import { SubmitButton } from "@/components/SubmitButton";
+import { SlowNote } from "@/components/SlowNote";
 import {
   Popover,
   PopoverClose,
@@ -306,6 +306,7 @@ function MovePanel({
 
       <form action={formAction} className="flex flex-col gap-2">
         <input type="hidden" name="username" value={user.username} />
+        <SlowNote />
         {state && Object.keys(state).length > 0 && (
           <div role="alert" className="text-red-800">
             {state.message}
