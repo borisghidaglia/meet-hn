@@ -18,7 +18,8 @@
 # Secrets from the environment, never printed:
 #   CF_TOKEN (zone rulesets and settings: edit), EDGE_HEADER_SECRET (as the
 #   Vercel firewall rule on meet-hn-api).
-#   hybrid/cf-rules.sh [--dry-run | --print (the rules, secret masked)]
+#   [PHASES="<phase> …"] hybrid/cf-rules.sh [--dry-run | --print (the rules, secret masked)]
+#   The single redirect needs the token's "Single Redirect: Edit" on the zone.
 set -euo pipefail
 ZONE=${ZONE:-8562b588b351a213cfc802fd272f4d45} # meet.hn
 SITE=${SITE:-meet.hn}
@@ -93,7 +94,8 @@ cf() { # method path [body file]; the token on stdin, never on the command line
 }
 
 fail=0
-for phase in http_request_transform http_request_late_transform http_response_headers_transform http_request_cache_settings http_request_dynamic_redirect http_ratelimit; do
+# PHASES: only these (space separated), e.g. while the token lacks one.
+for phase in ${PHASES:-http_request_transform http_request_late_transform http_response_headers_transform http_request_cache_settings http_request_dynamic_redirect http_ratelimit}; do
   body=$(mktemp); trap 'rm -f "$body"' EXIT
   rules_for $phase | jq '{rules: .}' > "$body"
   if [[ "$DRY" == --dry-run ]]; then echo "$phase: $(jq '.rules|length' "$body") rules (dry run)"; continue; fi
