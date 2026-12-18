@@ -7,3 +7,4 @@ node_modules/
 /src/ui/generated/
 # The hybrid build (hybrid/build.sh)
 /.hybrid-app/
+/.hybrid-app*/
