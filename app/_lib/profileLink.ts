@@ -19,7 +19,8 @@ export const profileMismatchMessage = (hnId: string, picked: { id: string; name?
 const HN_DELAY = "HN can take a minute to show it: wait a moment, then try again.";
 
 export const noHnProfileMessage = (username: string) =>
-  `We couldn't find the HN profile ${username}. Check the spelling of your HN username. ` +
+  `We couldn't find the HN profile ${username}. Check the spelling of your HN username, ` +
+  "capitals included: HN usernames are case-sensitive. " +
   `If you just created your account, ${HN_DELAY}`;
 
 export const noMeetHnLinkMessage = (username: string, about: "empty" | "no link") =>

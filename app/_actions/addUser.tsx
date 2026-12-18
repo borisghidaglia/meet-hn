@@ -76,7 +76,12 @@ export const addUser = async (
       message: (
         <p>
           More than one &apos;/&apos; was found in the meet.hn link from the
-          user HN about section. Please make{" "}
+          user HN about section. Please send your city and username through
+          the{" "}
+          <a href="/feedback" className="font-medium underline">
+            feedback form
+          </a>
+          , by email at <span className="font-medium">hi@meet.hn</span>, or to{" "}
           <ExternalLink
             href="https://x.com/borisfyi"
             target="_blank"
@@ -84,8 +89,7 @@ export const addUser = async (
           >
             @borisfyi
           </ExternalLink>{" "}
-          know your city and username on twitter, or by email at{" "}
-          <span className="font-medium">hi@meet.hn</span>
+          on Twitter.
         </p>
       ),
     };

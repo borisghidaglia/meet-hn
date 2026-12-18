@@ -51,7 +51,7 @@ test("Join's errors say what was checked and what is missing; Join is never lock
   // No such HN profile.
   await join.click();
   await expect(error).toHaveText(
-    `We couldn't find the HN profile ${user}. Check the spelling of your HN username. If you just created your account, ${LAG}`,
+    `We couldn't find the HN profile ${user}. Check the spelling of your HN username, capitals included: HN usernames are case-sensitive. If you just created your account, ${LAG}`,
     { timeout: 20_000 },
   );
   await expect(join).toBeEnabled();

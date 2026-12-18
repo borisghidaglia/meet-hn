@@ -27,7 +27,8 @@ describe("profileMismatchMessage", () => {
 describe("the messages before any link is read", () => {
   it("says what was checked, what is missing, and that HN can lag", () => {
     expect(noHnProfileMessage("pg")).toBe(
-      "We couldn't find the HN profile pg. Check the spelling of your HN username. " +
+      "We couldn't find the HN profile pg. Check the spelling of your HN username, " +
+        "capitals included: HN usernames are case-sensitive. " +
         "If you just created your account, HN can take a minute to show it: wait a moment, then try again.",
     );
     expect(noMeetHnLinkMessage("pg", "empty")).toBe(

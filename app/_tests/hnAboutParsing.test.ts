@@ -19,6 +19,7 @@ describe("parseHnAboutSection", () => {
     - scholar.google.com/citations?user=WLN3QrAAAAAJ
     - www.instagram.com/sirob.g
     - www.linkedin.com/in/boris-ghidaglia
+    - matrix:@alice:matrix.org
     - mastodon.social/@borisfyi
     - www.reddit.com/user/sirobg
     - soundcloud.com/boris-ghidaglia
@@ -26,6 +27,7 @@ describe("parseHnAboutSection", () => {
     - t.me/borisfyi
     - 0m.studio
     - x.com/borisfyi 
+    - xmpp:alice@example.org
     - youtube.com/@borisghidaglia
     - music.youtube.com/channel/UC_kEi4T_421er6ovq64GdsQ
     ---
@@ -46,6 +48,7 @@ describe("parseHnAboutSection", () => {
         "https://scholar.google.com/citations?user=WLN3QrAAAAAJ",
       Instagram: "https://www.instagram.com/sirob.g",
       LinkedIn: "https://www.linkedin.com/in/boris-ghidaglia",
+      Matrix: "matrix:@alice:matrix.org",
       Mastodon: "https://mastodon.social/@borisfyi",
       Reddit: "https://www.reddit.com/user/sirobg",
       SoundCloud: "https://soundcloud.com/boris-ghidaglia",
@@ -53,6 +56,7 @@ describe("parseHnAboutSection", () => {
       Telegram: "https://t.me/borisfyi",
       Website: "https://0m.studio/",
       "X/Twitter": "https://x.com/borisfyi",
+      XMPP: "xmpp:alice@example.org",
       YouTube: "https://youtube.com/@borisghidaglia",
       "YouTube Music":
         "https://music.youtube.com/channel/UC_kEi4T_421er6ovq64GdsQ",

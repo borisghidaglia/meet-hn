@@ -10,8 +10,11 @@ export const parseTags = (about: string) => {
 
   if (!matchedTags || !matchedTags[1]) return;
 
+  // Commas between tags, as the form writes them; but people edit their
+  // about by hand, and a blank line HN serves as <p> (after "Interests:", or
+  // between tags) must not glue itself to a tag and drop it.
   const tags = matchedTags[1]
-    .split(",")
+    .split(/,|<[^>]*>|\n/)
     .map((tag) => tag.trim())
     .filter((tag) => supportedTags.includes(tag as SupportedTag));
 
