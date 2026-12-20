@@ -93,7 +93,7 @@ export function CityView({
         <InterestsBar withInterests={withInterests} users={users.length} />
         <UserTable users={users} />
         <Suspense fallback={null}>
-          <HighlightMe />
+          <HighlightMe placeId={selectedCity.id} />
         </Suspense>
       </section>
     </div>
@@ -127,7 +127,9 @@ function UserTable({ users }: { users: ClientUser[] }) {
                   {clientUser.username}
                 </ExternalLink>
               </p>
-              <div className="mt-0.5">
+              {/* HighlightMe offers "Add socials" here on the visitor's
+                  own row when it lists none. */}
+              <div className="mt-0.5" data-socials="">
                 {clientUser.socials ? (
                   <Socials
                     socials={clientUser.socials.filter(

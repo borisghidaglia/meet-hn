@@ -59,6 +59,13 @@ export function savedUsername(): string {
   }
 }
 
+// Calls `onChange` when the saved form changes (another tab, or this one:
+// saveListedSignUpForm), for useSyncExternalStore with savedUsername.
+export function subscribeToSavedForm(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
 // Where the form opens with a place picked: /?place=<page id>.
 export const signUpHref = (placeId: string) =>
   `/?${new URLSearchParams({ place: placeId })}`;

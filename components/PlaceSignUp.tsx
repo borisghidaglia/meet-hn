@@ -12,6 +12,7 @@ import {
   saveListedSignUpForm,
   savedUsername,
   signUpHref,
+  subscribeToSavedForm,
 } from "@/components/signUpFormState";
 
 // Beside a place page's flag: "Live here? Join". Decision 3, docs/adr/0002:
@@ -42,7 +43,7 @@ export function PlaceSignUp({ place }: { place: FormCity }) {
 
 function PlaceSignUpClient({ place }: { place: FormCity }) {
   // null while prerendering and hydrating: the storage isn't read yet.
-  const username = useSyncExternalStore(subscribeToStorage, savedUsername, () => null);
+  const username = useSyncExternalStore(subscribeToSavedForm, savedUsername, () => null);
   const searchParams = useSearchParams();
   const moveOpen = searchParams.get(MOVE_PARAM) === "1";
   const [listed, setListed] = useState<{ username: string; user?: DbUser }>();
@@ -107,10 +108,4 @@ function PlaceSignUpClient({ place }: { place: FormCity }) {
       Live here? Join
     </Link>
   );
-}
-
-// Another tab saving the form updates this one too.
-function subscribeToStorage(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
 }
