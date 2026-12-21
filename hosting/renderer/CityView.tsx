@@ -84,7 +84,10 @@ export function CityView({
             <ul className="list-inside">
               {selectedCity.communityLinks.map((cl) => (
                 <li key={cl.link}>
-                  → <ExternalLink href={cl.link}>{cl.name}</ExternalLink>
+                  →{" "}
+                  <ExternalLink href={cl.link} rel="nofollow">
+                    {cl.name}
+                  </ExternalLink>
                 </li>
               ))}
             </ul>
@@ -123,6 +126,7 @@ function UserTable({ users }: { users: ClientUser[] }) {
                       : `https://news.ycombinator.com/user?id=${clientUser.username}`
                   }
                   className="font-medium"
+                  rel="ugc nofollow"
                 >
                   {clientUser.username}
                 </ExternalLink>

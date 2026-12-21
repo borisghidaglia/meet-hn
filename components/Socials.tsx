@@ -23,7 +23,7 @@ export const Socials = ({
         const _value = type === "prefix" ? getBareValue(name, value) : value;
         return url ? (
           <li key={url.href} className="grayscale hover:grayscale-0">
-            <a href={url.href} rel="nofollow" target="_blank">
+            <a href={url.href} rel="ugc nofollow" target="_blank">
               {logo}
             </a>
           </li>
